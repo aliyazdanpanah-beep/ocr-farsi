@@ -1,0 +1,85 @@
+"""Builders for test documents. Generated on the fly so no binary fixtures live in git."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Sequence
+
+FA_SENTENCE = "این یک متن آزمایشی فارسی برای بررسی استخراج متن از سند است."
+FA_LONG = " ".join([FA_SENTENCE] * 4)
+EN_SENTENCE = "This is a plain English test sentence for the extractor."
+
+_DEJAVU = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+
+
+def make_text_pdf(path: Path, pages: Sequence[str]) -> Path:
+    """PDF with a real text layer. Uses DejaVu (has Arabic glyphs) when available."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen import canvas
+
+    font = "Helvetica"
+    if Path(_DEJAVU).exists():
+        pdfmetrics.registerFont(TTFont("DejaVu", _DEJAVU))
+        font = "DejaVu"
+    c = canvas.Canvas(str(path))
+    for text in pages:
+        c.setFont(font, 14)
+        y = 780
+        for line in text.split("\n"):
+            c.drawString(60, y, line)
+            y -= 24
+        c.showPage()
+    c.save()
+    return path
+
+
+def make_image(path: Path, text: str = "SCANNED PAGE 123", size=(900, 300)) -> Path:
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", size, "white")
+    draw = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype(_DEJAVU, 48)
+    except OSError:
+        font = ImageFont.load_default()
+    draw.text((30, 100), text, fill="black", font=font)
+    img.save(path)
+    return path
+
+
+def make_scanned_pdf(path: Path, pages: int = 1) -> Path:
+    """PDF made only of images: it has no text layer, so native extraction yields nothing."""
+    from PIL import Image
+
+    imgs = [Image.new("RGB", (600, 800), "white") for _ in range(pages)]
+    imgs[0].save(path, "PDF", save_all=True, append_images=imgs[1:])
+    return path
+
+
+def make_docx(path: Path, paragraphs: Sequence[str], table: Sequence[Sequence[str]] | None = None) -> Path:
+    from docx import Document
+
+    doc = Document()
+    for p in paragraphs:
+        doc.add_paragraph(p)
+    if table:
+        t = doc.add_table(rows=len(table), cols=len(table[0]))
+        for r, row in enumerate(table):
+            for c, value in enumerate(row):
+                t.cell(r, c).text = value
+    doc.save(str(path))
+    return path
+
+
+def make_xlsx(path: Path, sheets: dict[str, list[list]]) -> Path:
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        for row in rows:
+            ws.append(row)
+    wb.save(str(path))
+    return path

@@ -1,0 +1,38 @@
+# ParsExtract configuration.
+# Priority (high -> low): CLI arguments > this file > environment/.env > defaults.
+# API keys are NEVER read from this file; put them in .env / environment variables.
+
+[paths]
+data_dir = "data"
+output_dir = "output"
+logs_dir = "logs"
+
+[extraction]
+languages = ["fa"]          # expected document languages
+max_file_size_mb = 200
+max_pages = 2000
+timeout_seconds = 120       # applied to OCR engine and AI HTTP calls
+
+[ocr]
+providers = ["tesseract"]   # tried in this order
+dpi = 300
+compute_confidence = false  # extra pass; confidence stays null when false
+
+[ai]
+enabled = false             # sending documents to external services must be explicit
+providers = ["openai", "gemini"]
+max_pages = 20              # per document, to bound cost/privacy exposure
+max_retries = 2
+openai_model = "gpt-4o-mini"
+gemini_model = "gemini-2.5-flash"
+
+[validation]
+min_chars = 20
+min_page_chars = 10
+max_empty_page_ratio = 0.3
+max_invalid_char_ratio = 0.02
+require_persian = false     # true => reject outputs with too few Persian letters
+min_persian_ratio = 0.3
+
+[logging]
+level = "INFO"              # DEBUG | INFO | WARNING | ERROR

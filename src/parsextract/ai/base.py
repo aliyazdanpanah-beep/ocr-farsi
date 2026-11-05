@@ -1,0 +1,118 @@
+"""Shared machinery for online AI providers (plain HTTPS via the standard library).
+
+Subclasses implement only request/response shaping. `_post_json` is the single network
+entry point, which is what tests replace with a mock.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import time
+import urllib.error
+import urllib.request
+from typing import Any, Optional
+
+from parsextract.core.exceptions import ExtractionError
+from parsextract.core.models import ExtractionContext, ExtractionResult, FileInfo, PageContent
+from parsextract.core.security import redact
+from parsextract.extractors.image import load_page_images
+
+PROMPT = (
+    "Transcribe all text visible in this document page exactly as written. "
+    "Preserve the original script (Persian/Arabic and Latin), digits, punctuation and line breaks. "
+    "Do not translate, summarise, correct or add commentary. "
+    "Return plain text only. If the page contains no text, return nothing."
+)
+
+_RETRYABLE = {408, 429, 500, 502, 503, 504}
+
+
+class HTTPFailure(Exception):
+    def __init__(self, status: int, body: str = "") -> None:
+        super().__init__(f"HTTP {status}")
+        self.status = status
+        self.body = body
+
+
+class BaseAIProvider:
+    name = ""
+    api_key_name = ""
+
+    def __init__(self, api_key: Optional[str], model: str, max_retries: int = 2, backoff: float = 1.0) -> None:
+        self._api_key = api_key or ""
+        self.model = model
+        self.max_retries = max_retries
+        self.backoff = backoff
+
+    # -- interface --------------------------------------------------------------------
+    def is_configured(self) -> bool:
+        return bool(self._api_key)
+
+    def extract(self, info: FileInfo, ctx: ExtractionContext) -> ExtractionResult:
+        if not self.is_configured():
+            raise ExtractionError("ai_not_configured", f"{self.name}: API key is not set")
+        started = time.monotonic()
+        limit = ctx.config.ai.max_pages
+        pages: list[PageContent] = []
+        calls = 0
+        for count, item in enumerate(load_page_images(info, ctx, dpi=min(ctx.config.ocr.dpi, 200)), start=1):
+            if count > limit:
+                break
+            text = self._request_text(self._encode(item.image), ctx.timeout)
+            calls += 1
+            pages.append(PageContent(item.page_number, text.strip(), None, "ai"))
+        return ExtractionResult(
+            pages=pages,
+            method="ai",
+            provider=f"{self.name}/{self.model}",
+            api_calls=calls,
+            duration_ms=int((time.monotonic() - started) * 1000),
+        )
+
+    # -- to be provided by subclasses -----------------------------------------------------
+    def _build_request(self, image_b64: str) -> tuple[str, dict[str, str], dict[str, Any]]:
+        raise NotImplementedError
+
+    def _parse_response(self, data: dict[str, Any]) -> str:
+        raise NotImplementedError
+
+    # -- internals --------------------------------------------------------------------
+    @staticmethod
+    def _encode(image: Any) -> str:
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    def _request_text(self, image_b64: str, timeout: float) -> str:
+        url, headers, payload = self._build_request(image_b64)
+        attempt = 0
+        while True:
+            try:
+                data = self._post_json(url, headers, payload, timeout)
+                return self._parse_response(data)
+            except HTTPFailure as exc:
+                if exc.status in _RETRYABLE and attempt < self.max_retries:
+                    attempt += 1
+                    time.sleep(self.backoff * (2 ** (attempt - 1)))
+                    continue
+                detail = redact(exc.body[:200], [self._api_key])
+                raise ExtractionError(f"{self.name}_http_{exc.status}", f"{self.name} request failed (HTTP {exc.status}) {detail}".strip()) from None
+            except (TimeoutError, urllib.error.URLError) as exc:
+                if attempt < self.max_retries:
+                    attempt += 1
+                    time.sleep(self.backoff * (2 ** (attempt - 1)))
+                    continue
+                raise ExtractionError(f"{self.name}_network", f"{self.name}: {type(exc).__name__}") from None
+
+    def _post_json(self, url: str, headers: dict[str, str], payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+        body = json.dumps(payload).encode("utf-8")
+        request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", **headers}, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https endpoints
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise HTTPFailure(exc.code, exc.read().decode("utf-8", "replace")) from None
+        except json.JSONDecodeError as exc:
+            raise ExtractionError(f"{self.name}_bad_response", "response was not valid JSON") from exc

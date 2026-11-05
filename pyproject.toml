@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "parsextract"
+version = "0.1.0"
+description = "Open-source, configurable text extraction engine for Persian documents (RAG ingestion layer)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pypdf>=4.0",
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
+    "charset-normalizer>=3.3",
+]
+
+[project.optional-dependencies]
+# Local OCR: Tesseract binary + `fas` language data must be installed on the system.
+ocr = ["pytesseract>=0.3.10", "pillow>=10.0", "pypdfium2>=4.30"]
+# AI providers need Pillow + pypdfium2 to render pages (HTTP uses the standard library).
+ai = ["pillow>=10.0", "pypdfium2>=4.30"]
+dev = ["pytest>=8.0", "reportlab>=4.0", "pillow>=10.0", "pypdfium2>=4.30", "pytesseract>=0.3.10"]
+
+[project.scripts]
+parsextract = "parsextract.cli.commands:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "external: calls a real external service (needs API keys / network); deselected by default",
+]
+filterwarnings = ["ignore::DeprecationWarning"]

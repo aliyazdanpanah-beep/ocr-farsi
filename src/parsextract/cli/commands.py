@@ -1,0 +1,193 @@
+"""Command line interface. Contains no business logic: it parses arguments and calls the core."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Optional, Sequence
+
+from parsextract import __version__
+from parsextract.app import run_process
+from parsextract.cli import output
+from parsextract.core.config import load_config
+from parsextract.core.exceptions import ConfigError
+from parsextract.reporting.logger import ConsoleReporter
+from parsextract.reporting.summary import load_last_run, summary_from_dict
+
+EXIT_OK = 0
+EXIT_FAILED_DOCS = 1
+EXIT_USAGE = 2
+
+_GITIGNORE_LINES = [".env", "output/*", "logs/*"]
+
+_CONFIG_TEMPLATE = """\
+# ParsExtract configuration. Priority: CLI > this file > environment/.env > defaults.
+# API keys are never read from this file; use .env.
+
+[paths]
+data_dir = "data"
+output_dir = "output"
+logs_dir = "logs"
+
+[extraction]
+languages = ["fa"]
+max_file_size_mb = 200
+max_pages = 2000
+timeout_seconds = 120
+
+[ocr]
+providers = ["tesseract"]
+dpi = 300
+
+[ai]
+enabled = false      # documents are only sent to external services when this is true
+providers = ["openai", "gemini"]
+max_pages = 20
+
+[validation]
+min_chars = 20
+min_page_chars = 10
+max_empty_page_ratio = 0.3
+max_invalid_char_ratio = 0.02
+require_persian = false
+min_persian_ratio = 0.3
+
+[logging]
+level = "INFO"
+"""
+
+_ENV_TEMPLATE = "OPENAI_API_KEY=\nGEMINI_API_KEY=\n"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="parsextract",
+        description="Extract text from Persian documents into structured JSON (RAG ingestion layer).",
+    )
+    parser.add_argument("--version", action="version", version=f"parsextract {__version__}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="create data/, output/, logs/ and a sample config")
+    p_init.add_argument("directory", nargs="?", default=".", help="project directory (default: current)")
+
+    p_proc = sub.add_parser("process", help="scan the input folder and extract every supported file")
+    p_proc.add_argument("--config", type=Path, help="path to a TOML config file")
+    p_proc.add_argument("--data-dir", help="input directory (default: data)")
+    p_proc.add_argument("--output-dir", help="output directory (default: output)")
+    p_proc.add_argument("--logs-dir", help="log directory (default: logs)")
+    p_proc.add_argument("-v", "--verbose", action="store_true", help="show technical details")
+    ai = p_proc.add_mutually_exclusive_group()
+    ai.add_argument("--ai", action="store_true", help="enable AI fallback (sends content to external services)")
+    ai.add_argument("--no-ai", action="store_true", help="disable AI fallback (overrides config)")
+
+    p_rep = sub.add_parser("report", help="show the summary of the last run")
+    p_rep.add_argument("--config", type=Path)
+    p_rep.add_argument("--logs-dir")
+    return parser
+
+
+# -- commands --------------------------------------------------------------------------
+def cmd_init(args: argparse.Namespace) -> int:
+    root = Path(args.directory).resolve()
+    created: list[str] = []
+    for name in ("data", "output", "logs", "config"):
+        d = root / name
+        if not d.exists():
+            d.mkdir(parents=True)
+            created.append(f"{name}/")
+    for rel, content in (("config/parsextract.toml", _CONFIG_TEMPLATE), (".env.example", _ENV_TEMPLATE)):
+        target = root / rel
+        if not target.exists():
+            target.write_text(content, encoding="utf-8")
+            created.append(rel)
+
+    gitignore = root / ".gitignore"
+    existing = gitignore.read_text(encoding="utf-8").splitlines() if gitignore.exists() else []
+    missing = [line for line in _GITIGNORE_LINES if line not in existing]
+    if missing:
+        with gitignore.open("a", encoding="utf-8") as fh:
+            if existing and existing[-1] != "":
+                fh.write("\n")
+            fh.write("\n".join(missing) + "\n")
+        created.append(".gitignore (updated)")
+
+    if created:
+        output.echo("Created: " + ", ".join(created))
+    else:
+        output.echo("Nothing to do: project structure already exists.")
+    output.echo("Put your files in data/ and run: parsextract process")
+    return EXIT_OK
+
+
+def _overrides(args: argparse.Namespace) -> dict[str, dict]:
+    paths = {k: v for k, v in (("data_dir", args.data_dir), ("output_dir", args.output_dir), ("logs_dir", args.logs_dir)) if v}
+    overrides: dict[str, dict] = {}
+    if paths:
+        overrides["paths"] = paths
+    if args.verbose:
+        overrides["logging"] = {"level": "DEBUG"}
+    if args.ai:
+        overrides["ai"] = {"enabled": True}
+    elif args.no_ai:
+        overrides["ai"] = {"enabled": False}
+    return overrides
+
+
+def cmd_process(args: argparse.Namespace) -> int:
+    try:
+        config = load_config(Path.cwd(), args.config, _overrides(args))
+    except ConfigError as exc:
+        output.error(str(exc))
+        return EXIT_USAGE
+
+    data_dir = config.data_path
+    if not data_dir.is_dir():
+        output.error(f"input directory not found: {data_dir} (run `parsextract init` first)")
+        return EXIT_USAGE
+
+    log_path = config.logs_path / f"run-{datetime.now().strftime('%Y%m%d-%H%M%S')}.jsonl"
+    reporter = ConsoleReporter(
+        log_path=log_path, verbose=args.verbose, level=config.logging.level, secrets=config.secrets
+    )
+    if config.ai.enabled:
+        reporter.warning(
+            "AI fallback is ENABLED: pages that local extraction cannot read may be sent to: "
+            + ", ".join(config.ai.providers),
+            event="ai_enabled",
+        )
+    try:
+        summary, _ = run_process(config, reporter)
+    finally:
+        reporter.close()
+    return EXIT_FAILED_DOCS if summary.failed else EXIT_OK
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    try:
+        config = load_config(Path.cwd(), args.config, {"paths": {"logs_dir": args.logs_dir}} if args.logs_dir else None)
+    except ConfigError as exc:
+        output.error(str(exc))
+        return EXIT_USAGE
+    data = load_last_run(config.logs_path)
+    if data is None:
+        output.error(f"no previous run found in {config.logs_path} (run `parsextract process` first)")
+        return EXIT_USAGE
+    output.print_last_run(data, summary_from_dict(data), config.paths.output_dir)
+    return EXIT_OK
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")  # type: ignore[union-attr]
+        except (AttributeError, ValueError):
+            pass
+    args = build_parser().parse_args(argv)
+    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report}
+    return handlers[args.command](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

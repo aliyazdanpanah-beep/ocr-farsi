@@ -1,4 +1,8 @@
-"""DOCX: paragraphs and tables, in document order."""
+"""DOCX: paragraphs and tables, in document order.
+
+Table structure is preserved in ``meta["tables"]`` so consumers can reconstruct
+columns and rows without parsing the flattened text.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +10,12 @@ import time
 
 from parsextract.core.exceptions import ExtractionError
 from parsextract.core.models import ExtractionContext, ExtractionResult, FileInfo, PageContent
+from parsextract.core.persian_normalizer import normalize_persian
 from parsextract.extractors.base import BaseExtractor
+
+
+def _norm_cell(text: str) -> str:
+    return normalize_persian(text.strip())
 
 
 class DocxExtractor(BaseExtractor):
@@ -30,21 +39,34 @@ class DocxExtractor(BaseExtractor):
             raise ExtractionError("corrupt_docx", f"cannot open DOCX: {type(exc).__name__}") from exc
 
         lines: list[str] = []
-        tables: list[list[list[str]]] = []
+        tables: list[dict] = []
         body = document.element.body
         for child in body.iterchildren():
             if child.tag == qn("w:p"):
                 lines.append(Paragraph(child, document).text)
             elif child.tag == qn("w:tbl"):
-                rows = [
-                    [cell.text.strip() for cell in row.cells]
-                    for row in Table(child, document).rows
-                ]
-                tables.append(rows)
+                tbl = Table(child, document)
+                rows = [[_norm_cell(cell.text) for cell in row.cells] for row in tbl.rows]
+                # Determine column count from the widest row
+                col_count = max((len(r) for r in rows), default=0)
+                header = rows[0] if rows else []
+                tables.append(
+                    {
+                        "rows": len(rows),
+                        "columns": col_count,
+                        "header": header,
+                        "data": rows[1:] if len(rows) > 1 else [],
+                        "grid": rows,
+                    }
+                )
                 lines.extend(" | ".join(r) for r in rows)
 
-        text = "\n".join(lines).strip("\n")
-        meta = {"paragraph_count": sum(1 for _ in document.paragraphs), "tables": tables}
+        text = normalize_persian("\n".join(lines).strip("\n"))
+        meta = {
+            "paragraph_count": sum(1 for _ in document.paragraphs),
+            "tables": tables,
+            "table_count": len(tables),
+        }
         return ExtractionResult(
             pages=[PageContent(1, text, None, self.name, meta)],
             method=self.name,

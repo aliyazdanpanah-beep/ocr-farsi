@@ -17,6 +17,7 @@ def to_json_dict(result: DocumentResult) -> dict[str, Any]:
             "text": p.text,
             "confidence": p.confidence,
             "method": p.method,
+            "meta": p.meta if p.meta else None,
         }
         for p in result.pages
     ]
@@ -101,6 +102,8 @@ def validate_output_dict(data: dict[str, Any]) -> None:
             raise SchemaError("page text must be a string")
         if page["confidence"] is not None and not isinstance(page["confidence"], (int, float)):
             raise SchemaError("page confidence must be a number or null")
+        if "meta" in page and page["meta"] is not None and not isinstance(page["meta"], dict):
+            raise SchemaError("page meta must be a dict or null")
     for key in ("total_pages", "processed_pages", "failed_pages", "duration_ms"):
         if key not in data["metrics"]:
             raise SchemaError(f"missing metrics.{key}")

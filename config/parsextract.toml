@@ -20,11 +20,11 @@ compute_confidence = false  # extra pass; confidence stays null when false
 
 [ai]
 enabled = false             # sending documents to external services must be explicit
-providers = ["openai", "gemini"]
+providers = ["groq", "nemotron"]
 max_pages = 20              # per document, to bound cost/privacy exposure
 max_retries = 2
-openai_model = "gpt-4o-mini"
-gemini_model = "gemini-2.5-flash"
+groq_model = "llama-3.1-8b-instant"
+nemotron_model = "nvidia/nemotron-4-340b-instruct"
 
 [validation]
 min_chars = 20

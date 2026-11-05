@@ -50,7 +50,12 @@ class TestDocx:
         text = r.pages[0].text
         assert text.index("پاراگراف اول") < text.index("پاراگراف دوم")
         assert "نام | سن" in text and "علی | ۳۰" in text
-        assert r.pages[0].meta["tables"] == [[["نام", "سن"], ["علی", "۳۰"]]]
+        tables = r.pages[0].meta["tables"]
+        assert len(tables) == 1
+        assert tables[0]["rows"] == 2
+        assert tables[0]["columns"] == 2
+        assert tables[0]["header"] == ["نام", "سن"]
+        assert tables[0]["grid"] == [["نام", "سن"], ["علی", "۳۰"]]
 
     def test_corrupt_docx(self, project, info_for, ctx):
         import zipfile
@@ -72,7 +77,9 @@ class TestXlsx:
         first = r.pages[0]
         assert first.text == "محصول | تعداد\nکتاب | 5"
         assert first.meta["rows"] == 2 and first.meta["columns"] == 2
-        assert first.meta["table"] == [["محصول", "تعداد"], ["کتاب", "5"]]
+        table = first.meta["table"]
+        assert table["header"] == ["محصول", "تعداد"]
+        assert table["grid"] == [["محصول", "تعداد"], ["کتاب", "5"]]
         assert r.pages[1].text == "x | 1"  # 1.0 is shown as 1
         assert r.expected_pages == 2
 

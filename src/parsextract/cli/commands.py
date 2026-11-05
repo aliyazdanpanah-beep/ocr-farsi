@@ -43,7 +43,7 @@ dpi = 300
 
 [ai]
 enabled = false      # documents are only sent to external services when this is true
-providers = ["openai", "gemini"]
+providers = ["groq", "nemotron"]
 max_pages = 20
 
 [validation]
@@ -58,7 +58,7 @@ min_persian_ratio = 0.3
 level = "INFO"
 """
 
-_ENV_TEMPLATE = "OPENAI_API_KEY=\nGEMINI_API_KEY=\n"
+_ENV_TEMPLATE = "GROQ_API_KEY=\nNEMOTRON_API_KEY=\n"
 
 
 def build_parser() -> argparse.ArgumentParser:

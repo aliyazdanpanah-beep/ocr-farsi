@@ -9,6 +9,7 @@ from charset_normalizer import from_bytes
 
 from parsextract.core.exceptions import ExtractionError
 from parsextract.core.models import ExtractionContext, ExtractionResult, FileInfo, PageContent
+from parsextract.core.persian_normalizer import normalize_persian
 from parsextract.extractors.base import BaseExtractor
 
 
@@ -44,6 +45,7 @@ class TextExtractor(BaseExtractor):
         if "\x00" in text:
             raise ExtractionError("binary_content", "file contains NUL bytes; it is not text")
         text = text.replace("\r\n", "\n").replace("\r", "\n")
+        text = normalize_persian(text)
         page = PageContent(1, text, None, self.name, {"encoding": encoding})
         return ExtractionResult(
             pages=[page],

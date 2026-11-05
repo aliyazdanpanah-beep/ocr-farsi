@@ -88,8 +88,8 @@ class TestConfigPriority:
             load_config(tmp_path, overrides={"validation": {"max_empty_page_ratio": 2}}, environ={})
 
     def test_api_keys_come_from_environment_only(self, tmp_path: Path):
-        cfg = load_config(tmp_path, environ={"OPENAI_API_KEY": "sk-test-123456789012"})
-        assert cfg.api_keys == {"openai": "sk-test-123456789012"}
+        cfg = load_config(tmp_path, environ={"GROQ_API_KEY": "sk-test-123456789012"})
+        assert cfg.api_keys == {"groq": "sk-test-123456789012"}
         assert "sk-test" not in repr(cfg)  # keys must not appear in repr/logs
 
     def test_toml_cannot_set_api_keys(self, tmp_path: Path):

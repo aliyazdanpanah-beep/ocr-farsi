@@ -56,7 +56,12 @@ class TestSchema:
         validate_output_dict(data)
         assert data["schema_version"] == "1.0" and data["status"] == "success"
         assert data["content"]["pages"][0] == {
-            "page_number": 1, "text": "متن فارسی نمونه", "confidence": None, "method": "native_pdf"}
+            "page_number": 1,
+            "text": "متن فارسی نمونه",
+            "confidence": None,
+            "method": "native_pdf",
+            "meta": None,
+        }
         assert data["metrics"] == {"total_pages": 1, "processed_pages": 1, "failed_pages": 0, "duration_ms": 12}
         assert data["extraction"]["attempts"][0]["internal_quality_score"] == 0.98
 

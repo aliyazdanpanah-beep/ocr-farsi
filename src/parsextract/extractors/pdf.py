@@ -11,8 +11,12 @@ from parsextract.extractors.base import BaseExtractor
 
 
 def normalize_pdf_text(text: str) -> str:
-    """NFKC folds Arabic presentation forms (U+FB50-FEFF) back to base letters."""
-    return unicodedata.normalize("NFKC", text).replace("\x00", "").strip()
+    """NFKC folds Arabic presentation forms (U+FB50-FEFF) back to base letters,
+    then applies Persian-specific normalisation (Arabic→Persian characters,
+    ZWNJ preservation, word-boundary spacing)."""
+    from parsextract.core.persian_normalizer import normalize_persian
+
+    return normalize_persian(text)
 
 
 class NativePDFExtractor(BaseExtractor):

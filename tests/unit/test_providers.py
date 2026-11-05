@@ -9,8 +9,8 @@ from conftest import raising
 from helpers import make_image, make_scanned_pdf
 from parsextract.ai.base import HTTPFailure
 from parsextract.ai.providers import AI_REGISTRY, build_ai_providers
-from parsextract.ai.providers.gemini_provider import GeminiProvider
-from parsextract.ai.providers.openai_provider import OpenAIProvider
+from parsextract.ai.providers.groq_provider import GroqProvider
+from parsextract.ai.providers.nemotron_provider import NemotronProvider
 from parsextract.core.exceptions import ExtractionError
 from parsextract.ocr.base import tesseract_languages
 from parsextract.ocr.providers import build_ocr_providers
@@ -19,12 +19,12 @@ from parsextract.ocr.providers.tesseract import TesseractProvider
 KEY = "sk-test-key-0123456789abcdef"
 
 
-def openai_reply(text):
+def groq_reply(text):
     return {"choices": [{"message": {"content": text}}]}
 
 
-def gemini_reply(text):
-    return {"candidates": [{"content": {"parts": [{"text": text[:3]}, {"text": text[3:]}]}}]}
+def nemotron_reply(text):
+    return {"choices": [{"message": {"content": text}}]}
 
 
 class Recorder:
@@ -47,68 +47,70 @@ def image_info(project, info_for):
     return info_for(make_image(project / "data" / "p.png"))
 
 
-class TestOpenAI:
+class TestGroq:
     def test_request_shape_and_parsing(self, image_info, ctx, monkeypatch):
-        rec = Recorder(openai_reply("  متن فارسی استخراج شد  "))
-        provider = OpenAIProvider(KEY, "gpt-test")
+        rec = Recorder(groq_reply("  متن فارسی استخراج شد  "))
+        provider = GroqProvider(KEY, "llama-test")
         monkeypatch.setattr(provider, "_post_json", rec)
         result = provider.extract(image_info, ctx)
         url, headers, payload, timeout = rec.requests[0]
-        assert url == "https://api.openai.com/v1/chat/completions"
+        assert url == "https://api.groq.com/openai/v1/chat/completions"
         assert headers["Authorization"] == f"Bearer {KEY}"
-        assert payload["model"] == "gpt-test"
+        assert payload["model"] == "llama-test"
         parts = payload["messages"][0]["content"]
         assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
         assert timeout == ctx.timeout
         assert result.pages[0].text == "متن فارسی استخراج شد"
-        assert result.provider == "openai/gpt-test" and result.api_calls == 1
+        assert result.provider == "groq/llama-test" and result.api_calls == 1
         assert result.pages[0].confidence is None  # AI gives no real confidence
 
     def test_not_configured(self, image_info, ctx):
-        provider = OpenAIProvider(None, "m")
+        provider = GroqProvider(None, "m")
         assert not provider.is_configured()
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
         assert exc.value.code == "ai_not_configured"
 
     def test_bad_response_structure(self, image_info, ctx, monkeypatch):
-        provider = OpenAIProvider(KEY, "m")
+        provider = GroqProvider(KEY, "m")
         monkeypatch.setattr(provider, "_post_json", Recorder({"unexpected": True}))
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
-        assert exc.value.code == "openai_bad_response"
+        assert exc.value.code == "groq_bad_response"
 
 
-class TestGemini:
-    def test_key_goes_in_header_not_url(self, image_info, ctx, monkeypatch):
-        rec = Recorder(gemini_reply("سلام دنیا"))
-        provider = GeminiProvider("AIzaSyFAKEKEY1234567890abcdef", "gem-test")
+class TestNemotron:
+    def test_request_shape_and_parsing(self, image_info, ctx, monkeypatch):
+        rec = Recorder(nemotron_reply("سلام دنیا"))
+        provider = NemotronProvider("nvapi-FAKEKEY1234567890abcdef", "nemotron-test")
         monkeypatch.setattr(provider, "_post_json", rec)
         result = provider.extract(image_info, ctx)
         url, headers, payload, _ = rec.requests[0]
-        assert url.endswith("/gem-test:generateContent") and "key=" not in url and "AIza" not in url
-        assert headers["x-goog-api-key"].startswith("AIza")
-        assert payload["contents"][0]["parts"][1]["inline_data"]["mime_type"] == "image/png"
-        assert result.pages[0].text == "سلام دنیا"  # multi-part replies are joined
+        assert url == "https://integrate.api.nvidia.com/v1/chat/completions"
+        assert headers["Authorization"].startswith("Bearer nvapi-")
+        assert payload["model"] == "nemotron-test"
+        parts = payload["messages"][0]["content"]
+        assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
+        assert result.pages[0].text == "سلام دنیا"
 
-    def test_blocked_or_empty_response(self, image_info, ctx, monkeypatch):
-        provider = GeminiProvider("k" * 20, "m")
-        monkeypatch.setattr(provider, "_post_json", Recorder({"promptFeedback": {"blockReason": "SAFETY"}}))
+    def test_bad_response_structure(self, image_info, ctx, monkeypatch):
+        provider = NemotronProvider("k" * 20, "m")
+        monkeypatch.setattr(provider, "_post_json", Recorder({"unexpected": True}))
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
-        assert exc.value.code == "gemini_empty_response" and "SAFETY" in exc.value.message
+        assert exc.value.code == "nemotron_bad_response"
 
 
 class TestHttpHandling:
     def make(self, monkeypatch, *replies, retries=2):
         monkeypatch.setattr("parsextract.ai.base.time.sleep", lambda s: None)
-        provider = OpenAIProvider(KEY, "m", max_retries=retries, backoff=0.0)
+        provider = GroqProvider(KEY, "m", max_retries=retries, backoff=0.0)
         rec = Recorder(*replies)
         monkeypatch.setattr(provider, "_post_json", rec)
         return provider, rec
 
     def test_retries_transient_errors_then_succeeds(self, image_info, ctx, monkeypatch):
-        provider, rec = self.make(monkeypatch, HTTPFailure(429), HTTPFailure(503), openai_reply("ok text here"))
+        provider, rec = self.make(monkeypatch, HTTPFailure(429), HTTPFailure(503), groq_reply("ok text here"))
         assert provider.extract(image_info, ctx).pages[0].text == "ok text here"
         assert len(rec.requests) == 3
 
@@ -116,13 +118,13 @@ class TestHttpHandling:
         provider, rec = self.make(monkeypatch, HTTPFailure(500), retries=1)
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
-        assert exc.value.code == "openai_http_500" and len(rec.requests) == 2
+        assert exc.value.code == "groq_http_500" and len(rec.requests) == 2
 
     def test_auth_errors_are_not_retried(self, image_info, ctx, monkeypatch):
         provider, rec = self.make(monkeypatch, HTTPFailure(401, "bad key"))
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
-        assert exc.value.code == "openai_http_401" and len(rec.requests) == 1
+        assert exc.value.code == "groq_http_401" and len(rec.requests) == 1
 
     def test_secret_echoed_by_server_is_redacted(self, image_info, ctx, monkeypatch):
         provider, _ = self.make(monkeypatch, HTTPFailure(400, f"invalid key {KEY} supplied"))
@@ -134,15 +136,15 @@ class TestHttpHandling:
         provider, _ = self.make(monkeypatch, TimeoutError("slow"), retries=0)
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
-        assert exc.value.code == "openai_network"
+        assert exc.value.code == "groq_network"
 
 
 class TestLimitsAndRegistry:
     def test_ai_max_pages_bounds_calls(self, project, info_for, ctx, monkeypatch):
         info = info_for(make_scanned_pdf(project / "data" / "s.pdf", pages=5))
         ctx.config.ai.max_pages = 2
-        provider = OpenAIProvider(KEY, "m")
-        rec = Recorder(openai_reply("page text"))
+        provider = GroqProvider(KEY, "m")
+        rec = Recorder(groq_reply("page text"))
         monkeypatch.setattr(provider, "_post_json", rec)
         result = provider.extract(info, ctx)
         assert len(rec.requests) == 2 and [p.page_number for p in result.pages] == [1, 2]
@@ -150,19 +152,19 @@ class TestLimitsAndRegistry:
     def test_page_filter_is_respected(self, project, info_for, ctx, monkeypatch):
         info = info_for(make_scanned_pdf(project / "data" / "s.pdf", pages=4))
         ctx.page_filter = frozenset({3})
-        provider = OpenAIProvider(KEY, "m")
-        monkeypatch.setattr(provider, "_post_json", Recorder(openai_reply("three")))
+        provider = GroqProvider(KEY, "m")
+        monkeypatch.setattr(provider, "_post_json", Recorder(groq_reply("three")))
         assert [p.page_number for p in provider.extract(info, ctx).pages] == [3]
 
     def test_registry_builds_from_config_without_hardcoded_names(self, config):
-        config.api_keys = {"openai": KEY}
+        config.api_keys = {"groq": KEY}
         providers = build_ai_providers(config)
-        assert set(providers) == {"openai", "gemini"} == set(AI_REGISTRY)
-        assert providers["openai"].is_configured() and not providers["gemini"].is_configured()
+        assert set(providers) == {"groq", "nemotron"} == set(AI_REGISTRY)
+        assert providers["groq"].is_configured() and not providers["nemotron"].is_configured()
 
     def test_provider_order_follows_config(self, config):
-        config.ai.providers = ["gemini", "openai"]
-        assert list(build_ai_providers(config)) == ["gemini", "openai"]
+        config.ai.providers = ["nemotron", "groq"]
+        assert list(build_ai_providers(config)) == ["nemotron", "groq"]
 
     def test_unknown_names_are_ignored_by_builders(self, config):
         config.ai.providers = ["nope"]

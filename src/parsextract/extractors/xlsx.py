@@ -1,4 +1,8 @@
-"""XLSX: one 'page' per sheet, rows/columns preserved in meta."""
+"""XLSX: one 'page' per sheet, rows/columns preserved in meta.
+
+Each sheet's table structure (headers, columns, grid) is exposed in
+``meta["table"]`` so consumers can reconstruct the spreadsheet layout.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +10,7 @@ import time
 
 from parsextract.core.exceptions import ExtractionError
 from parsextract.core.models import ExtractionContext, ExtractionResult, FileInfo, PageContent
+from parsextract.core.persian_normalizer import normalize_persian
 from parsextract.extractors.base import BaseExtractor
 
 
@@ -14,7 +19,7 @@ def _cell(value: object) -> str:
         return ""
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
-    return str(value)
+    return normalize_persian(str(value))
 
 
 class XlsxExtractor(BaseExtractor):
@@ -41,12 +46,18 @@ class XlsxExtractor(BaseExtractor):
                 while rows and not any(rows[-1]):
                     rows.pop()
                 rows = [r for r in rows if any(r)]
-                text = "\n".join(" | ".join(r).rstrip(" |") for r in rows)
+                col_count = max((len(r) for r in rows), default=0)
+                header = rows[0] if rows else []
+                text = normalize_persian("\n".join(" | ".join(r).rstrip(" |") for r in rows))
                 meta = {
                     "sheet": sheet.title,
                     "rows": len(rows),
-                    "columns": max((len(r) for r in rows), default=0),
-                    "table": rows,
+                    "columns": col_count,
+                    "table": {
+                        "header": header,
+                        "data": rows[1:] if len(rows) > 1 else [],
+                        "grid": rows,
+                    },
                 }
                 pages.append(PageContent(index, text, None, self.name, meta))
         finally:

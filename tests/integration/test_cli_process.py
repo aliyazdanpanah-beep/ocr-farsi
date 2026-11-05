@@ -11,7 +11,7 @@ from parsextract.cli.commands import EXIT_FAILED_DOCS, EXIT_OK, EXIT_USAGE, main
 def cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     # keep real keys / user env out of CLI tests
-    for var in ("OPENAI_API_KEY", "GEMINI_API_KEY", "PARSEXTRACT_AI_ENABLED"):
+    for var in ("GROQ_API_KEY", "NEMOTRON_API_KEY", "PARSEXTRACT_AI_ENABLED"):
         monkeypatch.delenv(var, raising=False)
     return tmp_path
 

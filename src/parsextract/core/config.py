@@ -40,12 +40,12 @@ class OCRConfig:
 @dataclass
 class AIConfig:
     enabled: bool = False
-    providers: list[str] = field(default_factory=lambda: ["openai", "gemini"])
+    providers: list[str] = field(default_factory=lambda: ["groq", "nemotron"])
     max_pages: int = 20
     max_retries: int = 2
     retry_backoff_seconds: float = 1.0
-    openai_model: str = "gpt-4o-mini"
-    gemini_model: str = "gemini-2.5-flash"
+    groq_model: str = "llama-3.1-8b-instant"
+    nemotron_model: str = "nvidia/nemotron-4-340b-instruct"
 
 
 @dataclass
@@ -104,11 +104,11 @@ _ENV_MAP: dict[str, tuple[str, str, type]] = {
     "PARSEXTRACT_LOGS_DIR": ("paths", "logs_dir", str),
     "PARSEXTRACT_LOG_LEVEL": ("logging", "level", str),
     "PARSEXTRACT_AI_ENABLED": ("ai", "enabled", bool),
-    "OPENAI_MODEL": ("ai", "openai_model", str),
-    "GEMINI_MODEL": ("ai", "gemini_model", str),
+    "GROQ_MODEL": ("ai", "groq_model", str),
+    "NEMOTRON_MODEL": ("ai", "nemotron_model", str),
 }
 
-_KEY_ENV = {"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}
+_KEY_ENV = {"groq": "GROQ_API_KEY", "nemotron": "NEMOTRON_API_KEY"}
 
 
 def _parse_bool(value: Any) -> bool:

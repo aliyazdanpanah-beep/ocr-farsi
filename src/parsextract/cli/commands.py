@@ -58,7 +58,7 @@ min_persian_ratio = 0.3
 level = "INFO"
 """
 
-_ENV_TEMPLATE = "GROQ_API_KEY=\nNEMOTRON_API_KEY=\n"
+_ENV_TEMPLATE = "GROQ_API_KEY=\nOPENROUTER_API_KEY=\n"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -81,6 +81,7 @@ def build_parser() -> argparse.ArgumentParser:
     ai = p_proc.add_mutually_exclusive_group()
     ai.add_argument("--ai", action="store_true", help="enable AI fallback (sends content to external services)")
     ai.add_argument("--no-ai", action="store_true", help="disable AI fallback (overrides config)")
+    p_proc.add_argument("--ai-only", action="store_true", help="use AI providers only (skips native and OCR extraction)")
 
     p_rep = sub.add_parser("report", help="show the summary of the last run")
     p_rep.add_argument("--config", type=Path)
@@ -128,7 +129,9 @@ def _overrides(args: argparse.Namespace) -> dict[str, dict]:
         overrides["paths"] = paths
     if args.verbose:
         overrides["logging"] = {"level": "DEBUG"}
-    if args.ai:
+    if args.ai_only:
+        overrides["ai"] = {"enabled": True, "ai_only": True}
+    elif args.ai:
         overrides["ai"] = {"enabled": True}
     elif args.no_ai:
         overrides["ai"] = {"enabled": False}

@@ -54,26 +54,36 @@ def _ocr_runner(provider: OCRProvider, dpi: int):
 
 
 def build_chain(info: FileInfo, config: Config, registry: Registry) -> list[Stage]:
-    """native extractor -> OCR providers -> AI providers (where the format allows them)."""
+    """native extractor -> OCR providers -> AI providers (where the format allows them).
+
+    When ``config.ai.ai_only`` is True, native and OCR stages are skipped and only
+    AI providers are used.
+    """
     stages: list[Stage] = []
 
-    native = next((e for e in registry.extractors if e.can_handle(info)), None)
-    if native is not None:
-        stages.append(Stage(native.name, native.provider, StageKind.NATIVE, native.extract))
+    if not config.ai.ai_only:
+        native = next((e for e in registry.extractors if e.can_handle(info)), None)
+        if native is not None:
+            stages.append(Stage(native.name, native.provider, StageKind.NATIVE, native.extract))
 
-    if info.format not in OCR_CAPABLE:
-        return stages
+        if info.format not in OCR_CAPABLE:
+            return stages
 
-    for name in config.ocr.providers:
-        provider = registry.ocr_providers.get(name)
-        if provider is None:
-            stages.append(Stage("ocr", name, StageKind.OCR, skip_reason="unknown OCR provider"))
-        elif not provider.is_available():
-            stages.append(
-                Stage("ocr", name, StageKind.OCR, skip_reason=provider.unavailable_reason() or "OCR engine unavailable")
-            )
-        else:
-            stages.append(Stage("ocr", name, StageKind.OCR, _ocr_runner(provider, config.ocr.dpi)))
+        for name in config.ocr.providers:
+            provider = registry.ocr_providers.get(name)
+            if provider is None:
+                stages.append(Stage("ocr", name, StageKind.OCR, skip_reason="unknown OCR provider"))
+            elif not provider.is_available():
+                stages.append(
+                    Stage(
+                        "ocr",
+                        name,
+                        StageKind.OCR,
+                        skip_reason=provider.unavailable_reason() or "OCR engine unavailable",
+                    )
+                )
+            else:
+                stages.append(Stage("ocr", name, StageKind.OCR, _ocr_runner(provider, config.ocr.dpi)))
 
     if not config.ai.enabled:
         stages.append(Stage("ai", "-", StageKind.AI, skip_reason="disabled (enable with --ai or ai.enabled = true)"))

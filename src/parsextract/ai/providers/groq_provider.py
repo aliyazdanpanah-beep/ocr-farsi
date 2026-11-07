@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from parsextract.ai.base import PROMPT, BaseAIProvider
 from parsextract.core.exceptions import ExtractionError
@@ -16,6 +16,18 @@ class GroqProvider(BaseAIProvider):
 
     name = "groq"
     endpoint = "https://api.groq.com/openai/v1/chat/completions"
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: str = "llama-3.1-8b-instant",
+        max_retries: int = 2,
+        backoff: float = 1.0,
+    ) -> None:
+        self._api_key = api_key or ""
+        self.model = model
+        self.max_retries = max_retries
+        self.backoff = backoff
 
     def _build_request(self, image_b64: str):
         headers = {"Authorization": f"Bearer {self._api_key}"}

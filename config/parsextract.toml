@@ -24,7 +24,7 @@ providers = ["groq", "nemotron"]
 max_pages = 20              # per document, to bound cost/privacy exposure
 max_retries = 2
 groq_model = "llama-3.1-8b-instant"
-nemotron_model = "nvidia/nemotron-4-340b-instruct"
+nemotron_model = "nvidia/nemotron-3.5-super-vl:free"
 
 [validation]
 min_chars = 20

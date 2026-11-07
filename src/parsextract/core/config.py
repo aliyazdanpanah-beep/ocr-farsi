@@ -45,7 +45,10 @@ class AIConfig:
     max_retries: int = 2
     retry_backoff_seconds: float = 1.0
     groq_model: str = "llama-3.1-8b-instant"
-    nemotron_model: str = "nvidia/nemotron-4-340b-instruct"
+    nemotron_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    openai_model: str = "gpt-4o-mini"
+    gemini_model: str = "gemini-1.5-flash"
+    ai_only: bool = False  # when True, skip native/OCR and use AI providers only
 
 
 @dataclass
@@ -108,7 +111,12 @@ _ENV_MAP: dict[str, tuple[str, str, type]] = {
     "NEMOTRON_MODEL": ("ai", "nemotron_model", str),
 }
 
-_KEY_ENV = {"groq": "GROQ_API_KEY", "nemotron": "NEMOTRON_API_KEY"}
+_KEY_ENV = {
+    "groq": "GROQ_API_KEY",
+    "nemotron": "OPENROUTER_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+}
 
 
 def _parse_bool(value: Any) -> bool:

@@ -1,21 +1,33 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from parsextract.ai.base import PROMPT, BaseAIProvider
 from parsextract.core.exceptions import ExtractionError
 
 
 class NemotronProvider(BaseAIProvider):
-    """NVIDIA Nemotron — free-tier LLM API via NVIDIA build.nvidia.com (OpenAI-compatible).
+    """Nemotron via OpenRouter — OpenAI-compatible chat completions.
 
-    Endpoint: https://integrate.api.nvidia.com/v1/chat/completions
-    Auth:     Authorization: Bearer <api_key>
-    Free models: nvidia/nemotron-4-340b-instruct, nvidia/nemotron-3-22b-instruct, ...
+    Endpoint: https://openrouter.ai/api/v1/chat/completions
+    Auth:     Authorization: Bearer <OPENROUTER_API_KEY>
+    Model:    nvidia/nemotron-3.5-lightning:free (default)
     """
 
     name = "nemotron"
-    endpoint = "https://integrate.api.nvidia.com/v1/chat/completions"
+    endpoint = "https://openrouter.ai/api/v1/chat/completions"
+
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: str = "nvidia/nemotron-3.5-super-vl:free",
+        max_retries: int = 2,
+        backoff: float = 1.0,
+    ) -> None:
+        self._api_key = api_key or ""
+        self.model = model
+        self.max_retries = max_retries
+        self.backoff = backoff
 
     def _build_request(self, image_b64: str):
         headers = {"Authorization": f"Bearer {self._api_key}"}

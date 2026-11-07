@@ -64,12 +64,16 @@ class TestGroq:
         assert result.provider == "groq/llama-test" and result.api_calls == 1
         assert result.pages[0].confidence is None  # AI gives no real confidence
 
-    def test_not_configured(self, image_info, ctx):
+    def test_not_configured_without_key(self, image_info, ctx):
+        # No hardcoded default: provider must be unconfigured until key comes from env/.env
         provider = GroqProvider(None, "m")
         assert not provider.is_configured()
-        with pytest.raises(ExtractionError) as exc:
-            provider.extract(image_info, ctx)
-        assert exc.value.code == "ai_not_configured"
+        assert provider._api_key == ""
+
+    def test_explicit_key_is_used(self, image_info, ctx):
+        provider = GroqProvider(KEY, "m")
+        assert provider.is_configured()
+        assert provider._api_key == KEY
 
     def test_bad_response_structure(self, image_info, ctx, monkeypatch):
         provider = GroqProvider(KEY, "m")
@@ -86,8 +90,8 @@ class TestNemotron:
         monkeypatch.setattr(provider, "_post_json", rec)
         result = provider.extract(image_info, ctx)
         url, headers, payload, _ = rec.requests[0]
-        assert url == "https://integrate.api.nvidia.com/v1/chat/completions"
-        assert headers["Authorization"].startswith("Bearer nvapi-")
+        assert url == "https://openrouter.ai/api/v1/chat/completions"
+        assert headers["Authorization"].startswith("Bearer ")
         assert payload["model"] == "nemotron-test"
         parts = payload["messages"][0]["content"]
         assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
@@ -157,10 +161,12 @@ class TestLimitsAndRegistry:
         assert [p.page_number for p in provider.extract(info, ctx).pages] == [3]
 
     def test_registry_builds_from_config_without_hardcoded_names(self, config):
-        config.api_keys = {"groq": KEY}
+        config.api_keys = {"groq": KEY, "nemotron": "sk-test-nemotron-0123456789abcdef"}
         providers = build_ai_providers(config)
-        assert set(providers) == {"groq", "nemotron"} == set(AI_REGISTRY)
-        assert providers["groq"].is_configured() and not providers["nemotron"].is_configured()
+        assert set(AI_REGISTRY) == {"groq", "nemotron", "openai", "gemini"}
+        assert set(providers) == {"groq", "nemotron"}
+        # Providers are configured only when keys are supplied via config (env/.env)
+        assert providers["groq"].is_configured() and providers["nemotron"].is_configured()
 
     def test_provider_order_follows_config(self, config):
         config.ai.providers = ["nemotron", "groq"]

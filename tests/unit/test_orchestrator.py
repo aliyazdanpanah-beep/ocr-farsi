@@ -10,7 +10,7 @@ from parsextract.core.config import Config
 from parsextract.core.models import AttemptStatus, DocState, ExtractionResult, PageContent, StageKind
 from parsextract.extractors import default_extractors
 from parsextract.pipeline.orchestrator import Orchestrator
-from parsextract.pipeline.strategy import Registry
+from parsextract.pipeline.strategy import Registry, build_chain
 from parsextract.reporting.logger import RecordingReporter
 from parsextract.validation.quality import QualityValidator
 
@@ -203,3 +203,90 @@ def test_secrets_are_redacted_from_error_messages(project, config, info_for):
     orch, _ = build(config, ocr=ocr)
     result = orch.process_document(info_for(make_scanned_pdf(project / "data" / "s.pdf")))
     assert all("supersecret" not in (a.reason or "") for a in result.attempts)
+
+
+# -- ai-only strategy tests -----------------------------------------------------------
+
+def test_build_chain_ai_only_skips_native_and_ocr(project, config, info_for):
+    """With ai_only=True, build_chain must return only AI stages, no native or OCR."""
+    config.ai.ai_only = True
+    config.ai.enabled = True
+    config.ai.providers = ["fake-ai"]
+    ai = FakeAI("متن از هوش مصنوعی")
+    registry = Registry(
+        extractors=default_extractors(),
+        ocr_providers={},
+        ai_providers={"fake-ai": ai},
+    )
+    info = info_for(make_text_pdf(project / "data" / "a.pdf", ["متن تست"]))
+
+    stages = build_chain(info, config, registry)
+
+    assert len(stages) == 1
+    assert stages[0].kind == StageKind.AI
+    assert stages[0].method == "ai"
+    assert stages[0].provider == "fake-ai"
+    assert stages[0].skip_reason is None
+
+
+def test_build_chain_ai_only_for_image_skips_ocr(project, config, info_for):
+    """With ai_only=True, image files go straight to AI (no OCR)."""
+    from helpers import make_image
+
+    config.ai.ai_only = True
+    config.ai.enabled = True
+    config.ai.providers = ["fake-ai"]
+    ai = FakeAI("متن از تصویر")
+    registry = Registry(
+        extractors=default_extractors(),
+        ocr_providers={},
+        ai_providers={"fake-ai": ai},
+    )
+    info = info_for(make_image(project / "data" / "i.png"))
+
+    stages = build_chain(info, config, registry)
+
+    assert len(stages) == 1
+    assert stages[0].kind == StageKind.AI
+    assert stages[0].method == "ai"
+    assert stages[0].provider == "fake-ai"
+
+
+def test_build_chain_default_still_includes_native_and_ocr(project, config, info_for):
+    """Default behaviour (ai_only=False) must remain unchanged: native -> OCR -> AI."""
+    config.ai.ai_only = False
+    config.ai.enabled = True
+    ai = FakeAI("متن از هوش مصنوعی")
+    ocr = FakeOCR("متن از OCR")
+    registry = Registry(
+        extractors=default_extractors(),
+        ocr_providers={"fake-ocr": ocr},
+        ai_providers={"fake-ai": ai},
+    )
+    info = info_for(make_text_pdf(project / "data" / "a.pdf", ["متن تست"]))
+
+    stages = build_chain(info, config, registry)
+
+    kinds = [s.kind for s in stages]
+    assert StageKind.NATIVE in kinds
+    assert StageKind.OCR in kinds
+    assert StageKind.AI in kinds
+
+
+def test_build_chain_ai_only_with_disabled_ai_still_skips_native_ocr(project, config, info_for):
+    """Even if AI is disabled, ai_only=True must not add native/OCR stages."""
+    config.ai.ai_only = True
+    config.ai.enabled = False
+    config.ai.providers = ["fake-ai"]
+    registry = Registry(
+        extractors=default_extractors(),
+        ocr_providers={},
+        ai_providers={},
+    )
+    info = info_for(make_text_pdf(project / "data" / "a.pdf", ["متن تست"]))
+
+    stages = build_chain(info, config, registry)
+
+    assert len(stages) == 1
+    assert stages[0].kind == StageKind.AI
+    assert stages[0].skip_reason == "disabled (enable with --ai or ai.enabled = true)"

@@ -92,6 +92,36 @@ class TestConfigPriority:
         assert cfg.api_keys == {"groq": "sk-test-123456789012"}
         assert "sk-test" not in repr(cfg)  # keys must not appear in repr/logs
 
+    def test_all_api_keys_loaded_from_env(self, tmp_path: Path):
+        cfg = load_config(
+            tmp_path,
+            environ={
+                "GROQ_API_KEY": "sk-groq-123456789012",
+                "OPENROUTER_API_KEY": "sk-or-123456789012",
+                "OPENAI_API_KEY": "sk-openai-123456789012",
+                "GEMINI_API_KEY": "AIza-gemini-123456789012",
+            },
+        )
+        assert cfg.api_keys == {
+            "groq": "sk-groq-123456789012",
+            "nemotron": "sk-or-123456789012",
+            "openai": "sk-openai-123456789012",
+            "gemini": "AIza-gemini-123456789012",
+        }
+
+    def test_dotenv_loads_all_provider_keys(self, tmp_path: Path):
+        (tmp_path / ".env").write_text(
+            "GROQ_API_KEY=sk-groq-dotenv\n"
+            "OPENROUTER_API_KEY=sk-or-dotenv\n"
+            "OPENAI_API_KEY=sk-openai-dotenv\n"
+            "GEMINI_API_KEY=AIza-gemini-dotenv\n"
+        )
+        cfg = load_config(tmp_path, environ={})
+        assert cfg.api_keys["groq"] == "sk-groq-dotenv"
+        assert cfg.api_keys["nemotron"] == "sk-or-dotenv"
+        assert cfg.api_keys["openai"] == "sk-openai-dotenv"
+        assert cfg.api_keys["gemini"] == "AIza-gemini-dotenv"
+
     def test_toml_cannot_set_api_keys(self, tmp_path: Path):
         (tmp_path / "config").mkdir()
         (tmp_path / "config" / "parsextract.toml").write_text('[ai]\napi_key = "sk-nope"\n')
@@ -111,3 +141,15 @@ class TestConfigPriority:
         import os
 
         assert "GEMINI_API_KEY" not in os.environ
+
+    def test_ai_only_defaults_to_false(self, tmp_path: Path):
+        cfg = load_config(tmp_path, environ={})
+        assert cfg.ai.ai_only is False
+
+    def test_ai_only_cli_override(self, tmp_path: Path):
+        cfg = load_config(tmp_path, overrides={"ai": {"ai_only": True}}, environ={})
+        assert cfg.ai.ai_only is True
+
+    def test_ai_only_unknown_option_error(self, tmp_path: Path):
+        with pytest.raises(ConfigError, match="unknown option"):
+            load_config(tmp_path, overrides={"ai": {"ai_onlye": True}}, environ={})

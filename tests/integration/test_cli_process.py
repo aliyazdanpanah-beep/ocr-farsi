@@ -11,7 +11,7 @@ from parsextract.cli.commands import EXIT_FAILED_DOCS, EXIT_OK, EXIT_USAGE, main
 def cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     # keep real keys / user env out of CLI tests
-    for var in ("GROQ_API_KEY", "NEMOTRON_API_KEY", "PARSEXTRACT_AI_ENABLED"):
+    for var in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "PARSEXTRACT_AI_ENABLED"):
         monkeypatch.delenv(var, raising=False)
     return tmp_path
 
@@ -110,6 +110,18 @@ def test_ai_flags_are_mutually_exclusive(cwd):
     with pytest.raises(SystemExit) as exc:
         main(["process", "--ai", "--no-ai"])
     assert exc.value.code == 2
+
+
+def test_ai_only_flag_prints_privacy_warning(cwd, capsys):
+    main(["init"])
+    (cwd / "data" / "a.txt").write_text(FA_LONG, encoding="utf-8")
+    capsys.readouterr()
+    main(["process", "--ai-only"])
+    out = capsys.readouterr().out
+    assert "AI fallback is ENABLED" in out
+
+
+
 
 
 def test_verbose_shows_check_details(cwd, capsys):

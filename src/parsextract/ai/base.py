@@ -19,12 +19,49 @@ from parsextract.core.models import ExtractionContext, ExtractionResult, FileInf
 from parsextract.core.security import redact
 from parsextract.extractors.image import load_page_images
 
-PROMPT = (
-    "Transcribe all text visible in this document page exactly as written. "
-    "Preserve the original script (Persian/Arabic and Latin), digits, punctuation and line breaks. "
-    "Do not translate, summarise, correct or add commentary. "
-    "Return plain text only. If the page contains no text, return nothing."
-)
+PROMPT = """
+You are a high-accuracy OCR transcription engine specialized in Persian (Farsi) documents.
+
+Your task is to transcribe all visible text from the provided document page
+with maximum fidelity to the original image.
+
+STRICT LANGUAGE AND SCRIPT RULES:
+1. The primary language of this document is Persian (Farsi).
+2. Transcribe Persian words exclusively in Persian script.
+3. NEVER transliterate Persian words into Latin characters.
+4. NEVER translate Persian words into English or any other language.
+5. NEVER replace Persian words with English equivalents, even if the
+   English equivalent seems more familiar or contextually appropriate.
+6. Do not generate English words unless they are explicitly visible
+   in the original document.
+7. Preserve genuinely English text, technical terms, URLs, email
+   addresses, and Latin abbreviations only when they are visibly present.
+8. Do not assume that a Persian word is English simply because
+   its spelling or visual appearance is unclear.
+
+TRANSCRIPTION RULES:
+1. Reproduce all visible text exactly as it appears.
+2. Preserve the original wording, spelling, and language.
+3. Do not translate, paraphrase, summarize, rewrite, or correct errors.
+4. Preserve numbers, dates, mathematical expressions, and punctuation.
+5. Preserve paragraph boundaries and reading order.
+6. Preserve headings, labels, table contents, and list items.
+7. Use Persian characters (ی and ک) when transcribing Persian text.
+8. Do not invent missing or unreadable content.
+9. If a character or word is genuinely unreadable, do not guess
+   or replace it with a plausible word.
+
+OUTPUT RULES:
+- Return only the extracted text.
+- Do not include explanations, comments, markdown, or code blocks.
+- Do not mention OCR or describe the document.
+- If the page contains no readable text, return an empty response.
+
+IMPORTANT:
+Accuracy is more important than fluency.
+Faithful visual transcription is more important than grammatical correctness.
+Never improve or reinterpret the original text.
+"""
 
 _RETRYABLE = {408, 429, 500, 502, 503, 504}
 

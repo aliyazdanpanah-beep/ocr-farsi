@@ -54,10 +54,11 @@ class TestSchema:
     def test_success_document_matches_contract(self):
         data = to_json_dict(ok())
         validate_output_dict(data)
-        assert data["schema_version"] == "1.0" and data["status"] == "success"
+        assert data["schema_version"] == "1.1" and data["status"] == "success"
         assert data["content"]["pages"][0] == {
             "page_number": 1,
             "text": "متن فارسی نمونه",
+            "text_raw": "متن فارسی نمونه",
             "confidence": None,
             "method": "native_pdf",
             "meta": None,
@@ -77,6 +78,7 @@ class TestSchema:
             {**good, "status": "weird"},
             {k: v for k, v in good.items() if k != "source"},
             {**good, "content": {"pages": [{"page_number": 1, "text": 5, "confidence": None}]}},
+            {**good, "content": {"pages": [{"page_number": 1, "text": "x", "confidence": None}]}},
             {**to_json_dict(failed()), "errors": []},
         ]
         for data in broken:
@@ -88,6 +90,14 @@ class TestSchema:
         r.pages[0].confidence = 0.91
         assert to_json_dict(r)["content"]["pages"][0]["confidence"] == 0.91
         assert to_json_dict(ok())["content"]["pages"][0]["confidence"] is None
+
+    def test_text_raw_is_preserved_next_to_normalised_text(self):
+        r = ok(text="می\u200cشود")
+        r.pages[0].text_raw = "می شود"
+        data = to_json_dict(r)
+        validate_output_dict(data)
+        page = data["content"]["pages"][0]
+        assert page["text"] == "می\u200cشود" and page["text_raw"] == "می شود"
 
 
 class TestWriter:

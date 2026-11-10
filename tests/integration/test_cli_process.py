@@ -124,6 +124,22 @@ def test_ai_only_flag_prints_privacy_warning(cwd, capsys):
 
 
 
+def test_spacing_flag_overrides_config(cwd, capsys):
+    main(["init"])
+    original = "این یک متن آزمایشی است که می شود خواند." * 2
+    (cwd / "data" / "a.txt").write_text(original, encoding="utf-8")
+    capsys.readouterr()
+    assert main(["process", "--spacing", "rules"]) == EXIT_OK
+    rules = json.loads((cwd / "output" / "a.json").read_text(encoding="utf-8"))
+    assert "می\u200cشود" in rules["content"]["pages"][0]["text"]
+    assert rules["content"]["pages"][0]["text_raw"] == original
+
+    assert main(["process", "--spacing", "off"]) == EXIT_OK
+    raw = json.loads((cwd / "output" / "a.json").read_text(encoding="utf-8"))
+    assert "می شود" in raw["content"]["pages"][0]["text"]
+    assert raw["content"]["pages"][0]["text_raw"] == raw["content"]["pages"][0]["text"]
+
+
 def test_verbose_shows_check_details(cwd, capsys):
     main(["init"])
     (cwd / "data" / "a.txt").write_text(FA_LONG, encoding="utf-8")

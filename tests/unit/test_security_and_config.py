@@ -153,3 +153,20 @@ class TestConfigPriority:
     def test_ai_only_unknown_option_error(self, tmp_path: Path):
         with pytest.raises(ConfigError, match="unknown option"):
             load_config(tmp_path, overrides={"ai": {"ai_onlye": True}}, environ={})
+
+    def test_spacing_defaults_to_rules(self, tmp_path: Path):
+        assert load_config(tmp_path, environ={}).normalize.spacing == "rules"
+
+    def test_spacing_priority(self, tmp_path: Path):
+        cfg = load_config(tmp_path, environ={"PARSEXTRACT_SPACING": "off"})
+        assert cfg.normalize.spacing == "off"
+        (tmp_path / "config").mkdir()
+        (tmp_path / "config" / "parsextract.toml").write_text('[normalize]\nspacing = "segment"\n')
+        cfg = load_config(tmp_path, environ={"PARSEXTRACT_SPACING": "off"})
+        assert cfg.normalize.spacing == "segment"
+        cfg = load_config(tmp_path, overrides={"normalize": {"spacing": "rules"}}, environ={})
+        assert cfg.normalize.spacing == "rules"
+
+    def test_invalid_spacing_mode_is_an_error(self, tmp_path: Path):
+        with pytest.raises(ConfigError, match="spacing"):
+            load_config(tmp_path, overrides={"normalize": {"spacing": "bogus"}}, environ={})

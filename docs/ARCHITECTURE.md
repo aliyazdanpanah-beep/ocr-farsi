@@ -325,7 +325,7 @@ success_rate = اسناد موفق / اسناد قابل پردازش
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "document_id": "stable-document-id",
   "source": { "filename": "...", "relative_path": "...", "format": "pdf", "sha256": "..." },
   "status": "success",
@@ -338,13 +338,14 @@ success_rate = اسناد موفق / اسناد قابل پردازش
       { "method": "ocr", "status": "success" }
     ]
   },
-  "content": { "pages": [ { "page_number": 1, "text": "...", "confidence": null } ] },
+  "content": { "pages": [ { "page_number": 1, "text": "...", "text_raw": "...", "confidence": null } ] },
   "metrics": { "total_pages": 1, "processed_pages": 1, "failed_pages": 0, "duration_ms": 1200 },
   "errors": []
 }
 ```
 
 - `confidence` فقط وقتی موتور واقعاً بدهد، وگرنه `null`
+- `text_raw` متن پیش از نرمال‌سازی فاصله‌گذاری است؛ `text` نسخهٔ نرمال‌شده.
 - XLSX: شیت‌ها و ردیف/ستون؛ DOCX: پاراگراف‌ها و جدول‌ها
 - خروجی ناموفق هم JSON ساختاریافته با `status: "failed"` و `errors[]` دارد
 - نوشتن اتمیک (فایل موقت → rename)
@@ -378,7 +379,16 @@ Output: output/
 اولویت (بالا ← پایین): آرگومان CLI ← `config/parsextract.toml` ← متغیرهای محیطی/.env ← پیش‌فرض‌ها
 
 موارد قابل تنظیم: مسیرهای data/output، ترتیب Extractor/Provider، فعال/غیرفعال AI،
-آستانه کیفیت، Timeout/Retry، تعداد Worker، سقف حجم و صفحات، زبان‌ها، سطح لاگ، سیاست فایل‌های موقت.
+آستانه کیفیت، Timeout/Retry، تعداد Worker، سقف حجم و صفحات، زبان‌ها، سطح لاگ، سیاست فایل‌های موقت،
+و حالت فاصله‌گذاری فارسی:
+
+```toml
+[normalize]
+spacing = "rules"   # off | rules | segment
+```
+
+`off` رفتار پیشین، `rules` نرمال‌سازی قاعده‌محور (پیش‌فرض) و `segment` علاوه بر آن
+جداسازی واژه‌های چسبیده با واژه‌نامهٔ داخلی است. بازنویسی CLI: `--spacing off|rules|segment`.
 
 نمونه `.env.example`:
 

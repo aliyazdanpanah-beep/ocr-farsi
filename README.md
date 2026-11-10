@@ -25,16 +25,22 @@ parsextract process            # add --ai to enable AI fallback, -v for details
 parsextract report
 ```
 
+Persian spacing normalisation is controlled by `[normalize] spacing` in the config or
+`--spacing off|rules|segment` on the command line. `rules` (default) fixes half-spaces and
+punctuation spacing; `segment` additionally splits glued words with a built-in word list; `off`
+keeps the previous behaviour. Every page preserves its pre-normalisation text in `text_raw`.
+
 ## Privacy
 
 AI fallback is **off by default**. With `--ai` (or `ai.enabled = true`) pages that local
 extraction cannot read are sent to the configured providers (OpenAI, Gemini). Every send is logged
 (without content). API keys live only in `.env` / environment variables and are redacted from logs.
 
-## Output (schema 1.0)
+## Output (schema 1.1)
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §12. `confidence` is `null` unless the engine reports one;
-`internal_quality_score` is a heuristic, **not** accuracy.
+`text_raw` keeps the page text before spacing normalisation; `internal_quality_score` is a
+heuristic, **not** accuracy.
 
 ## Tests
 

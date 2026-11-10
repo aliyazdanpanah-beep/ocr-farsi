@@ -62,6 +62,11 @@ class ValidationConfig:
 
 
 @dataclass
+class NormalizeConfig:
+    spacing: str = "rules"  # off | rules | segment
+
+
+@dataclass
 class LoggingConfig:
     level: str = "INFO"
 
@@ -73,6 +78,7 @@ class Config:
     ocr: OCRConfig = field(default_factory=OCRConfig)
     ai: AIConfig = field(default_factory=AIConfig)
     validation: ValidationConfig = field(default_factory=ValidationConfig)
+    normalize: NormalizeConfig = field(default_factory=NormalizeConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     api_keys: dict[str, str] = field(default_factory=dict, repr=False)
     base_dir: Path = field(default_factory=Path.cwd)
@@ -98,7 +104,9 @@ class Config:
         return [v for v in self.api_keys.values() if v]
 
 
-_SECTIONS = ("paths", "extraction", "ocr", "ai", "validation", "logging")
+_SECTIONS = ("paths", "extraction", "ocr", "ai", "validation", "normalize", "logging")
+
+SPACING_MODES = ("off", "rules", "segment")
 
 # env var -> (section, key, type)
 _ENV_MAP: dict[str, tuple[str, str, type]] = {
@@ -107,6 +115,7 @@ _ENV_MAP: dict[str, tuple[str, str, type]] = {
     "PARSEXTRACT_LOGS_DIR": ("paths", "logs_dir", str),
     "PARSEXTRACT_LOG_LEVEL": ("logging", "level", str),
     "PARSEXTRACT_AI_ENABLED": ("ai", "enabled", bool),
+    "PARSEXTRACT_SPACING": ("normalize", "spacing", str),
     "GROQ_MODEL": ("ai", "groq_model", str),
     "NEMOTRON_MODEL": ("ai", "nemotron_model", str),
 }
@@ -237,3 +246,7 @@ def _validate(config: Config) -> None:
             raise ConfigError(f"validation.{name} must be between 0 and 1")
     if config.extraction.max_file_size_mb <= 0 or config.extraction.max_pages <= 0:
         raise ConfigError("extraction limits must be positive")
+    if config.normalize.spacing not in SPACING_MODES:
+        raise ConfigError(
+            "normalize.spacing must be one of " + ", ".join(SPACING_MODES)
+        )

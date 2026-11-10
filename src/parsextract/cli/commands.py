@@ -11,7 +11,7 @@ from typing import Optional, Sequence
 from parsextract import __version__
 from parsextract.app import run_process
 from parsextract.cli import output
-from parsextract.core.config import load_config
+from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
 from parsextract.reporting.logger import ConsoleReporter
 from parsextract.reporting.summary import load_last_run, summary_from_dict
@@ -54,6 +54,9 @@ max_invalid_char_ratio = 0.02
 require_persian = false
 min_persian_ratio = 0.3
 
+[normalize]
+spacing = "rules"    # off | rules | segment
+
 [logging]
 level = "INFO"
 """
@@ -82,6 +85,11 @@ def build_parser() -> argparse.ArgumentParser:
     ai.add_argument("--ai", action="store_true", help="enable AI fallback (sends content to external services)")
     ai.add_argument("--no-ai", action="store_true", help="disable AI fallback (overrides config)")
     p_proc.add_argument("--ai-only", action="store_true", help="use AI providers only (skips native and OCR extraction)")
+    p_proc.add_argument(
+        "--spacing",
+        choices=SPACING_MODES,
+        help="Persian spacing normalisation: off (legacy), rules (default) or segment (opt-in dictionary)",
+    )
 
     p_rep = sub.add_parser("report", help="show the summary of the last run")
     p_rep.add_argument("--config", type=Path)
@@ -129,6 +137,8 @@ def _overrides(args: argparse.Namespace) -> dict[str, dict]:
         overrides["paths"] = paths
     if args.verbose:
         overrides["logging"] = {"level": "DEBUG"}
+    if args.spacing:
+        overrides["normalize"] = {"spacing": args.spacing}
     if args.ai_only:
         overrides["ai"] = {"enabled": True, "ai_only": True}
     elif args.ai:

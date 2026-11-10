@@ -14,6 +14,10 @@ from parsextract.core.persian_normalizer import normalize_persian
 from parsextract.extractors.base import BaseExtractor
 
 
+def _raw_cell(text: str) -> str:
+    return text.strip()
+
+
 def _norm_cell(text: str) -> str:
     return normalize_persian(text.strip())
 
@@ -46,22 +50,23 @@ class DocxExtractor(BaseExtractor):
                 lines.append(Paragraph(child, document).text)
             elif child.tag == qn("w:tbl"):
                 tbl = Table(child, document)
-                rows = [[_norm_cell(cell.text) for cell in row.cells] for row in tbl.rows]
+                raw_rows = [[_raw_cell(cell.text) for cell in row.cells] for row in tbl.rows]
+                norm_rows = [[_norm_cell(cell.text) for cell in row.cells] for row in tbl.rows]
                 # Determine column count from the widest row
-                col_count = max((len(r) for r in rows), default=0)
-                header = rows[0] if rows else []
+                col_count = max((len(r) for r in raw_rows), default=0)
+                header = norm_rows[0] if norm_rows else []
                 tables.append(
                     {
-                        "rows": len(rows),
+                        "rows": len(raw_rows),
                         "columns": col_count,
                         "header": header,
-                        "data": rows[1:] if len(rows) > 1 else [],
-                        "grid": rows,
+                        "data": norm_rows[1:] if len(norm_rows) > 1 else [],
+                        "grid": norm_rows,
                     }
                 )
-                lines.extend(" | ".join(r) for r in rows)
+                lines.extend(" | ".join(r) for r in raw_rows)
 
-        text = normalize_persian("\n".join(lines).strip("\n"))
+        text = "\n".join(lines).strip("\n")
         meta = {
             "paragraph_count": sum(1 for _ in document.paragraphs),
             "tables": tables,

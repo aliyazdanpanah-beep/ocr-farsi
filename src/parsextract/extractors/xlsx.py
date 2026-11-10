@@ -14,12 +14,16 @@ from parsextract.core.persian_normalizer import normalize_persian
 from parsextract.extractors.base import BaseExtractor
 
 
-def _cell(value: object) -> str:
+def _raw_cell(value: object) -> str:
     if value is None:
         return ""
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
-    return normalize_persian(str(value))
+    return str(value)
+
+
+def _cell(value: object) -> str:
+    return normalize_persian(_raw_cell(value))
 
 
 class XlsxExtractor(BaseExtractor):
@@ -42,21 +46,22 @@ class XlsxExtractor(BaseExtractor):
         pages: list[PageContent] = []
         try:
             for index, sheet in enumerate(workbook.worksheets, start=1):
-                rows = [[_cell(v) for v in row] for row in sheet.iter_rows(values_only=True)]
-                while rows and not any(rows[-1]):
-                    rows.pop()
-                rows = [r for r in rows if any(r)]
-                col_count = max((len(r) for r in rows), default=0)
-                header = rows[0] if rows else []
-                text = normalize_persian("\n".join(" | ".join(r).rstrip(" |") for r in rows))
+                raw_rows = [[_raw_cell(v) for v in row] for row in sheet.iter_rows(values_only=True)]
+                while raw_rows and not any(raw_rows[-1]):
+                    raw_rows.pop()
+                raw_rows = [r for r in raw_rows if any(r)]
+                norm_rows = [[_cell(v) for v in row] for row in raw_rows]
+                col_count = max((len(r) for r in raw_rows), default=0)
+                header = norm_rows[0] if norm_rows else []
+                text = "\n".join(" | ".join(r).rstrip(" |") for r in raw_rows)
                 meta = {
                     "sheet": sheet.title,
-                    "rows": len(rows),
+                    "rows": len(raw_rows),
                     "columns": col_count,
                     "table": {
                         "header": header,
-                        "data": rows[1:] if len(rows) > 1 else [],
-                        "grid": rows,
+                        "data": norm_rows[1:] if len(norm_rows) > 1 else [],
+                        "grid": norm_rows,
                     },
                 }
                 pages.append(PageContent(index, text, None, self.name, meta))

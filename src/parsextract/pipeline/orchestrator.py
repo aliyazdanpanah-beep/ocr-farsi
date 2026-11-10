@@ -22,6 +22,7 @@ from parsextract.core.models import (
     StageKind,
 )
 from parsextract.core.security import redact
+from parsextract.normalize import normalize_result
 from parsextract.pipeline.fallback import build_merged_result, keep_partial, merge_pages
 from parsextract.pipeline.state import DocumentState, state_for_kind
 from parsextract.pipeline.strategy import Registry, Stage, build_chain
@@ -154,6 +155,7 @@ class Orchestrator:
             pages = merge_pages(kept, raw.pages, cfg.validation.min_page_chars)
             expected = info.page_count if info.page_count is not None else raw.expected_pages
             merged = build_merged_result(pages, raw, methods, expected)
+            normalize_result(merged, cfg.normalize.spacing)
 
             state.transition(DocState.VALIDATING)
             report = self.validator.validate(merged, info)

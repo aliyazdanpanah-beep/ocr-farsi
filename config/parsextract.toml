@@ -34,5 +34,8 @@ max_invalid_char_ratio = 0.02
 require_persian = false     # true => reject outputs with too few Persian letters
 min_persian_ratio = 0.3
 
+[normalize]
+spacing = "rules"           # off | rules | segment (segment uses a built-in word list)
+
 [logging]
 level = "INFO"              # DEBUG | INFO | WARNING | ERROR

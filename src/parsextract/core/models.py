@@ -74,6 +74,7 @@ class PageContent:
     confidence: Optional[float] = None  # only set when the engine really reports one
     method: Optional[str] = None  # which stage produced this page
     meta: dict[str, Any] = field(default_factory=dict)
+    text_raw: Optional[str] = None  # before spacing normalisation; set by the pipeline
 
 
 @dataclass

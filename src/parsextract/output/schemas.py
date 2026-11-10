@@ -1,4 +1,4 @@
-"""Output JSON contract (schema_version 1.0) and a dependency-free validator for it."""
+"""Output JSON contract (schema_version 1.1) and a dependency-free validator for it."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ from typing import Any
 
 from parsextract.core.models import DocumentResult
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
+SUPPORTED_SCHEMA_VERSIONS = {"1.0", SCHEMA_VERSION}
 
 
 def to_json_dict(result: DocumentResult) -> dict[str, Any]:
@@ -15,6 +16,7 @@ def to_json_dict(result: DocumentResult) -> dict[str, Any]:
         {
             "page_number": p.page_number,
             "text": p.text,
+            "text_raw": p.text_raw if p.text_raw is not None else p.text,
             "confidence": p.confidence,
             "method": p.method,
             "meta": p.meta if p.meta else None,
@@ -84,7 +86,7 @@ def validate_output_dict(data: dict[str, Any]) -> None:
             raise SchemaError(f"missing key: {key}")
         if not isinstance(data[key], expected):
             raise SchemaError(f"key '{key}' must be {expected.__name__}")
-    if data["schema_version"] != SCHEMA_VERSION:
+    if data["schema_version"] not in SUPPORTED_SCHEMA_VERSIONS:
         raise SchemaError(f"unsupported schema_version {data['schema_version']!r}")
     if data["status"] not in {"success", "failed"}:
         raise SchemaError(f"invalid status {data['status']!r}")
@@ -98,8 +100,12 @@ def validate_output_dict(data: dict[str, Any]) -> None:
         for key in ("page_number", "text", "confidence"):
             if key not in page:
                 raise SchemaError(f"page is missing '{key}'")
+        if data["schema_version"] == SCHEMA_VERSION and "text_raw" not in page:
+            raise SchemaError("page is missing 'text_raw'")
         if not isinstance(page["text"], str):
             raise SchemaError("page text must be a string")
+        if "text_raw" in page and page["text_raw"] is not None and not isinstance(page["text_raw"], str):
+            raise SchemaError("page text_raw must be a string or null")
         if page["confidence"] is not None and not isinstance(page["confidence"], (int, float)):
             raise SchemaError("page confidence must be a number or null")
         if "meta" in page and page["meta"] is not None and not isinstance(page["meta"], dict):

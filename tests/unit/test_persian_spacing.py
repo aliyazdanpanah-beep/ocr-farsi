@@ -93,6 +93,13 @@ class TestRules:
     def test_structured_table_rows_are_normalised_without_touching_pipes(self):
         assert apply_rules("علي | كتاب ها", protect_tables=False) == "علی | کتاب\u200cها"
 
+    @pytest.mark.parametrize("mode", ["off", "rules", "segment"])
+    def test_bidi_marks_are_removed_in_every_mode(self, mode):
+        text = "کلمات \u200f و \u200e بعضی"
+        out = normalize_text(text, mode)
+        assert "\u200e" not in out
+        assert "\u200f" not in out
+
     def test_latin_text_is_untouched(self):
         text = "This is English text, with  repeated   spaces and 1.5."
         assert apply_rules(text) == text

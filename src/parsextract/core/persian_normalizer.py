@@ -6,6 +6,8 @@ Fixes the most common problems that make Persian text unusable after extraction:
 * Arabic keheh ``ك`` (U+0643) → Persian keheh ``ک`` (U+06A9)
 * Arabic presentation forms folded to base letters (NFKC)
 * Zero-width non-joiner ``‌`` (U+200C) preserved — it separates word components
+* Bidirectional marks ``‎`` (U+200E LRM) and ``‏`` (U+200F RLM) removed — they
+  leave invisible artefacts between words in extracted text
 * Basic word-boundary spacing: space inserted between Persian letters and
   adjacent Latin letters / digits so words do not stick together.
 """
@@ -32,6 +34,9 @@ _ARABIC_TO_PERSIAN: dict[str, str] = {
 
 _ZWNJ = "\u200C"  # zero-width non-joiner
 
+# Invisible left-to-right / right-to-left marks that should never survive extraction.
+_BIDI_MARKS: dict[int, None] = {0x200E: None, 0x200F: None}
+
 
 def normalize_persian(text: str) -> str:
     """Return *text* with Persian characters normalised and word spacing fixed.
@@ -47,11 +52,14 @@ def normalize_persian(text: str) -> str:
     # 2) Map Arabic characters to their Persian equivalents.
     text = "".join(_ARABIC_TO_PERSIAN.get(ch, ch) for ch in text)
 
-    # 3) Insert spacing between Persian letters and adjacent Latin / digit runs
+    # 3) Drop invisible bidi marks (LRM / RLM) left between words by extractors.
+    text = text.translate(_BIDI_MARKS)
+
+    # 4) Insert spacing between Persian letters and adjacent Latin / digit runs
     #    so that extracted words do not fuse together.
     text = _add_persian_word_spacing(text)
 
-    # 4) Strip NUL bytes that some PDF producers inject. Do not strip whitespace —
+    # 5) Strip NUL bytes that some PDF producers inject. Do not strip whitespace —
     #    callers may need to preserve leading/trailing newlines.
     text = text.replace("\x00", "")
 

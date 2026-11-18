@@ -22,6 +22,9 @@ from parsextract.normalize.wordlist_fa import WORDS
 ZWNJ = "\u200C"
 TATWEEL = "\u0640"
 
+# Invisible bidi marks (LRM / RLM) that extractors sometimes leave between words.
+_BIDI_MARKS: dict[int, None] = {0x200E: None, 0x200F: None}
+
 _ARABIC_TO_PERSIAN = {
     "\u064A": "\u06CC",  # ي → ی
     "\u0643": "\u06A9",  # ك → ک
@@ -94,6 +97,7 @@ def _map_letters(text: str) -> str:
     import unicodedata
 
     text = unicodedata.normalize("NFKC", text)
+    text = text.translate(_BIDI_MARKS)
     text = "".join(_ARABIC_TO_PERSIAN.get(ch, ch) for ch in text)
     return text.replace(TATWEEL, "")
 

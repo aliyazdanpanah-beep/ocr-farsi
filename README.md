@@ -34,7 +34,8 @@ keeps the previous behaviour. Every page preserves its pre-normalisation text in
 
 AI fallback is **off by default**. With `--ai` (or `ai.enabled = true`) pages that local
 extraction cannot read are sent to the configured providers (OpenAI, Gemini). Every send is logged
-(without content). API keys live only in `.env` / environment variables and are redacted from logs.
+(without content). API keys and AI model names live only in `.env` / environment variables;
+keys are redacted from logs.
 
 ## Output (schema 1.1)
 

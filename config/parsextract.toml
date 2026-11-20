@@ -1,6 +1,6 @@
 # ParsExtract configuration.
 # Priority (high -> low): CLI arguments > this file > environment/.env > defaults.
-# API keys are NEVER read from this file; put them in .env / environment variables.
+# API keys and AI model names are NEVER read from this file; put them in .env / environment variables.
 
 [paths]
 data_dir = "data"
@@ -23,8 +23,6 @@ enabled = false             # sending documents to external services must be exp
 providers = ["groq", "nemotron"]
 max_pages = 20              # per document, to bound cost/privacy exposure
 max_retries = 2
-groq_model = "llama-3.1-8b-instant"
-nemotron_model = "nvidia/nemotron-3.5-super-vl:free"
 
 [validation]
 min_chars = 20

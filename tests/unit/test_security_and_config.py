@@ -49,6 +49,7 @@ class TestConfigPriority:
     def test_defaults(self, tmp_path: Path):
         cfg = load_config(tmp_path, environ={})
         assert cfg.paths.data_dir == "data" and cfg.ai.enabled is False
+        assert cfg.api_keys == {} and cfg.model_names == {}
         assert cfg.data_path == tmp_path / "data"
 
     def test_env_overrides_default(self, tmp_path: Path):
@@ -108,6 +109,48 @@ class TestConfigPriority:
             "openai": "sk-openai-123456789012",
             "gemini": "AIza-gemini-123456789012",
         }
+
+    def test_models_come_from_environment_only(self, tmp_path: Path):
+        cfg = load_config(tmp_path, environ={"GROQ_MODEL": "g"})
+        assert cfg.model_names == {"groq": "g"}
+
+    def test_all_models_loaded_from_env(self, tmp_path: Path):
+        cfg = load_config(
+            tmp_path,
+            environ={
+                "GROQ_MODEL": "g",
+                "NEMOTRON_MODEL": "n",
+                "OPENAI_MODEL": "o",
+                "GEMINI_MODEL": "gm",
+            },
+        )
+        assert cfg.model_names == {"groq": "g", "nemotron": "n", "openai": "o", "gemini": "gm"}
+
+    def test_dotenv_loads_all_provider_models(self, tmp_path: Path):
+        (tmp_path / ".env").write_text(
+            "GROQ_MODEL=g-dotenv\n"
+            "NEMOTRON_MODEL=n-dotenv\n"
+            "OPENAI_MODEL=o-dotenv\n"
+            "GEMINI_MODEL=gm-dotenv\n"
+        )
+        cfg = load_config(tmp_path, environ={})
+        assert cfg.model_names == {
+            "groq": "g-dotenv",
+            "nemotron": "n-dotenv",
+            "openai": "o-dotenv",
+            "gemini": "gm-dotenv",
+        }
+
+    def test_toml_cannot_set_model_names(self, tmp_path: Path):
+        (tmp_path / "config").mkdir()
+        (tmp_path / "config" / "parsextract.toml").write_text('[ai]\ngroq_model = "nope"\n')
+        with pytest.raises(ConfigError):
+            load_config(tmp_path, environ={})
+
+    def test_dotenv_does_not_override_real_env_for_models(self, tmp_path: Path):
+        (tmp_path / ".env").write_text("GROQ_MODEL=from-dotenv\nGEMINI_MODEL=gm-dotenv\n")
+        cfg = load_config(tmp_path, environ={"GROQ_MODEL": "from-env"})
+        assert cfg.model_names == {"groq": "from-env", "gemini": "gm-dotenv"}
 
     def test_dotenv_loads_all_provider_keys(self, tmp_path: Path):
         (tmp_path / ".env").write_text(

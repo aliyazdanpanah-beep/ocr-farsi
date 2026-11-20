@@ -17,6 +17,7 @@ from parsextract.ocr.providers import build_ocr_providers
 from parsextract.ocr.providers.tesseract import TesseractProvider
 
 KEY = "sk-test-key-0123456789abcdef"
+MODEL = "m"
 
 
 def groq_reply(text):
@@ -50,33 +51,38 @@ def image_info(project, info_for):
 class TestGroq:
     def test_request_shape_and_parsing(self, image_info, ctx, monkeypatch):
         rec = Recorder(groq_reply("  متن فارسی استخراج شد  "))
-        provider = GroqProvider(KEY, "llama-test")
+        provider = GroqProvider(KEY, MODEL)
         monkeypatch.setattr(provider, "_post_json", rec)
         result = provider.extract(image_info, ctx)
         url, headers, payload, timeout = rec.requests[0]
         assert url == "https://api.groq.com/openai/v1/chat/completions"
         assert headers["Authorization"] == f"Bearer {KEY}"
-        assert payload["model"] == "llama-test"
+        assert payload["model"] == MODEL
         parts = payload["messages"][0]["content"]
         assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
         assert timeout == ctx.timeout
         assert result.pages[0].text == "متن فارسی استخراج شد"
-        assert result.provider == "groq/llama-test" and result.api_calls == 1
+        assert result.provider == f"groq/{MODEL}" and result.api_calls == 1
         assert result.pages[0].confidence is None  # AI gives no real confidence
 
     def test_not_configured_without_key(self, image_info, ctx):
         # No hardcoded default: provider must be unconfigured until key comes from env/.env
-        provider = GroqProvider(None, "m")
+        provider = GroqProvider(None, MODEL)
         assert not provider.is_configured()
         assert provider._api_key == ""
 
+    def test_not_configured_without_model(self, image_info, ctx):
+        provider = GroqProvider(KEY)
+        assert not provider.is_configured()
+        assert provider.model == ""
+
     def test_explicit_key_is_used(self, image_info, ctx):
-        provider = GroqProvider(KEY, "m")
+        provider = GroqProvider(KEY, MODEL)
         assert provider.is_configured()
         assert provider._api_key == KEY
 
     def test_bad_response_structure(self, image_info, ctx, monkeypatch):
-        provider = GroqProvider(KEY, "m")
+        provider = GroqProvider(KEY, MODEL)
         monkeypatch.setattr(provider, "_post_json", Recorder({"unexpected": True}))
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
@@ -86,19 +92,19 @@ class TestGroq:
 class TestNemotron:
     def test_request_shape_and_parsing(self, image_info, ctx, monkeypatch):
         rec = Recorder(nemotron_reply("سلام دنیا"))
-        provider = NemotronProvider("nvapi-FAKEKEY1234567890abcdef", "nemotron-test")
+        provider = NemotronProvider("nvapi-FAKEKEY1234567890abcdef", MODEL)
         monkeypatch.setattr(provider, "_post_json", rec)
         result = provider.extract(image_info, ctx)
         url, headers, payload, _ = rec.requests[0]
         assert url == "https://openrouter.ai/api/v1/chat/completions"
         assert headers["Authorization"].startswith("Bearer ")
-        assert payload["model"] == "nemotron-test"
+        assert payload["model"] == MODEL
         parts = payload["messages"][0]["content"]
         assert parts[1]["image_url"]["url"].startswith("data:image/png;base64,")
         assert result.pages[0].text == "سلام دنیا"
 
     def test_bad_response_structure(self, image_info, ctx, monkeypatch):
-        provider = NemotronProvider("k" * 20, "m")
+        provider = NemotronProvider("k" * 20, MODEL)
         monkeypatch.setattr(provider, "_post_json", Recorder({"unexpected": True}))
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
@@ -108,7 +114,7 @@ class TestNemotron:
 class TestHttpHandling:
     def make(self, monkeypatch, *replies, retries=2):
         monkeypatch.setattr("parsextract.ai.base.time.sleep", lambda s: None)
-        provider = GroqProvider(KEY, "m", max_retries=retries, backoff=0.0)
+        provider = GroqProvider(KEY, MODEL, max_retries=retries, backoff=0.0)
         rec = Recorder(*replies)
         monkeypatch.setattr(provider, "_post_json", rec)
         return provider, rec
@@ -147,7 +153,7 @@ class TestLimitsAndRegistry:
     def test_ai_max_pages_bounds_calls(self, project, info_for, ctx, monkeypatch):
         info = info_for(make_scanned_pdf(project / "data" / "s.pdf", pages=5))
         ctx.config.ai.max_pages = 2
-        provider = GroqProvider(KEY, "m")
+        provider = GroqProvider(KEY, MODEL)
         rec = Recorder(groq_reply("page text"))
         monkeypatch.setattr(provider, "_post_json", rec)
         result = provider.extract(info, ctx)
@@ -156,17 +162,19 @@ class TestLimitsAndRegistry:
     def test_page_filter_is_respected(self, project, info_for, ctx, monkeypatch):
         info = info_for(make_scanned_pdf(project / "data" / "s.pdf", pages=4))
         ctx.page_filter = frozenset({3})
-        provider = GroqProvider(KEY, "m")
+        provider = GroqProvider(KEY, MODEL)
         monkeypatch.setattr(provider, "_post_json", Recorder(groq_reply("three")))
         assert [p.page_number for p in provider.extract(info, ctx).pages] == [3]
 
     def test_registry_builds_from_config_without_hardcoded_names(self, config):
         config.api_keys = {"groq": KEY, "nemotron": "sk-test-nemotron-0123456789abcdef"}
+        config.model_names = {"groq": MODEL, "nemotron": MODEL, "openai": MODEL, "gemini": MODEL}
         providers = build_ai_providers(config)
         assert set(AI_REGISTRY) == {"groq", "nemotron", "openai", "gemini"}
         assert set(providers) == {"groq", "nemotron"}
-        # Providers are configured only when keys are supplied via config (env/.env)
+        # Providers are configured only when keys and models are supplied via config (env/.env)
         assert providers["groq"].is_configured() and providers["nemotron"].is_configured()
+        assert all(p.model == MODEL for p in providers.values())
 
     def test_provider_order_follows_config(self, config):
         config.ai.providers = ["nemotron", "groq"]

@@ -85,11 +85,11 @@ class BaseAIProvider:
 
     # -- interface --------------------------------------------------------------------
     def is_configured(self) -> bool:
-        return bool(self._api_key)
+        return bool(self._api_key and self.model)
 
     def extract(self, info: FileInfo, ctx: ExtractionContext) -> ExtractionResult:
         if not self.is_configured():
-            raise ExtractionError("ai_not_configured", f"{self.name}: API key is not set")
+            raise ExtractionError("ai_not_configured", f"{self.name}: API key or model is not set")
         started = time.monotonic()
         limit = ctx.config.ai.max_pages
         pages: list[PageContent] = []

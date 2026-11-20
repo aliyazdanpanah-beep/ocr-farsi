@@ -93,7 +93,7 @@ def build_chain(info: FileInfo, config: Config, registry: Registry) -> list[Stag
             if ai is None:
                 stages.append(Stage("ai", name, StageKind.AI, skip_reason="unknown AI provider"))
             elif not ai.is_configured():
-                stages.append(Stage("ai", name, StageKind.AI, skip_reason="API key is not configured"))
+                stages.append(Stage("ai", name, StageKind.AI, skip_reason="API key or model is not configured"))
             else:
                 stages.append(Stage("ai", name, StageKind.AI, ai.extract))
     return stages

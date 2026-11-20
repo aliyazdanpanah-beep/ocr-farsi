@@ -24,7 +24,7 @@ _GITIGNORE_LINES = [".env", "output/*", "logs/*"]
 
 _CONFIG_TEMPLATE = """\
 # ParsExtract configuration. Priority: CLI > this file > environment/.env > defaults.
-# API keys are never read from this file; use .env.
+# API keys and AI model names are never read from this file; use .env.
 
 [paths]
 data_dir = "data"
@@ -45,6 +45,7 @@ dpi = 300
 enabled = false      # documents are only sent to external services when this is true
 providers = ["groq", "nemotron"]
 max_pages = 20
+# model names come only from .env (GROQ_MODEL, NEMOTRON_MODEL, ...)
 
 [validation]
 min_chars = 20
@@ -61,7 +62,14 @@ spacing = "rules"    # off | rules | segment
 level = "INFO"
 """
 
-_ENV_TEMPLATE = "GROQ_API_KEY=\nOPENROUTER_API_KEY=\n"
+_ENV_TEMPLATE = (
+    "GROQ_API_KEY=\n"
+    "OPENROUTER_API_KEY=\n"
+    "GROQ_MODEL=\n"
+    "NEMOTRON_MODEL=\n"
+    "OPENAI_MODEL=\n"
+    "GEMINI_MODEL=\n"
+)
 
 
 def build_parser() -> argparse.ArgumentParser:

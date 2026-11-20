@@ -11,7 +11,7 @@ class NemotronProvider(BaseAIProvider):
 
     Endpoint: https://openrouter.ai/api/v1/chat/completions
     Auth:     Authorization: Bearer <OPENROUTER_API_KEY>
-    Model:    nvidia/nemotron-3.5-lightning:free (default)
+    Model:    supplied by the caller from NEMOTRON_MODEL (.env / environment).
     """
 
     name = "nemotron"
@@ -20,7 +20,7 @@ class NemotronProvider(BaseAIProvider):
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "nvidia/nemotron-3.5-super-vl:free",
+        model: str = "",
         max_retries: int = 2,
         backoff: float = 1.0,
     ) -> None:

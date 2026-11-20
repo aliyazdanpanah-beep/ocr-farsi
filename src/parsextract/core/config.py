@@ -1,7 +1,7 @@
 """Configuration loading.
 
 Priority (high -> low): CLI overrides > config file (TOML) > environment/.env > defaults.
-API keys come only from the environment / .env, never from the TOML file.
+API keys and AI model names come only from the environment / .env, never from the TOML file.
 """
 
 from __future__ import annotations
@@ -44,10 +44,6 @@ class AIConfig:
     max_pages: int = 20
     max_retries: int = 2
     retry_backoff_seconds: float = 1.0
-    groq_model: str = "llama-3.1-8b-instant"
-    nemotron_model: str = "nvidia/nemotron-3.5-super-vl:free"
-    openai_model: str = "gpt-4o-mini"
-    gemini_model: str = "gemini-1.5-flash"
     ai_only: bool = False  # when True, skip native/OCR and use AI providers only
 
 
@@ -81,6 +77,7 @@ class Config:
     normalize: NormalizeConfig = field(default_factory=NormalizeConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     api_keys: dict[str, str] = field(default_factory=dict, repr=False)
+    model_names: dict[str, str] = field(default_factory=dict)
     base_dir: Path = field(default_factory=Path.cwd)
 
     def _resolve(self, p: str) -> Path:
@@ -116,8 +113,6 @@ _ENV_MAP: dict[str, tuple[str, str, type]] = {
     "PARSEXTRACT_LOG_LEVEL": ("logging", "level", str),
     "PARSEXTRACT_AI_ENABLED": ("ai", "enabled", bool),
     "PARSEXTRACT_SPACING": ("normalize", "spacing", str),
-    "GROQ_MODEL": ("ai", "groq_model", str),
-    "NEMOTRON_MODEL": ("ai", "nemotron_model", str),
 }
 
 _KEY_ENV = {
@@ -125,6 +120,13 @@ _KEY_ENV = {
     "nemotron": "OPENROUTER_API_KEY",
     "openai": "OPENAI_API_KEY",
     "gemini": "GEMINI_API_KEY",
+}
+
+_MODEL_ENV = {
+    "groq": "GROQ_MODEL",
+    "nemotron": "NEMOTRON_MODEL",
+    "openai": "OPENAI_MODEL",
+    "gemini": "GEMINI_MODEL",
 }
 
 
@@ -215,6 +217,9 @@ def load_config(
     for provider, var in _KEY_ENV.items():
         if env.get(var):
             config.api_keys[provider] = env[var]
+    for provider, var in _MODEL_ENV.items():
+        if env.get(var):
+            config.model_names[provider] = env[var]
 
     # 2) config file
     file_path = Path(config_file) if config_file else base / "config" / "parsextract.toml"

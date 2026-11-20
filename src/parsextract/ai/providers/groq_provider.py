@@ -11,7 +11,7 @@ class GroqProvider(BaseAIProvider):
 
     Endpoint: https://api.groq.com/openai/v1/chat/completions
     Auth:     Authorization: Bearer <api_key>
-    Free models: llama-3.1-8b-instant, llama-3.3-70b-versatile, gemma2-9b-it, ...
+    Model:    supplied by the caller from GROQ_MODEL (.env / environment).
     """
 
     name = "groq"
@@ -20,7 +20,7 @@ class GroqProvider(BaseAIProvider):
     def __init__(
         self,
         api_key: Optional[str] = None,
-        model: str = "llama-3.1-8b-instant",
+        model: str = "",
         max_retries: int = 2,
         backoff: float = 1.0,
     ) -> None:

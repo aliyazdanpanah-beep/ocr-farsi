@@ -80,6 +80,21 @@ def test_process_bad_config_is_a_usage_error(cwd, capsys):
     assert "unknown option" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("toml", "needle"),
+    [
+        ('[ocr]\nproviders = ["tessract"]\n', "ocr.providers: tessract"),
+        ('[ai]\nproviders = ["groq", "gemin"]\n', "ai.providers: gemin"),
+    ],
+)
+def test_misspelt_provider_name_is_a_usage_error(cwd, capsys, toml, needle):
+    main(["init"])
+    (cwd / "config" / "parsextract.toml").write_text(toml)
+    assert main(["process"]) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "unknown provider" in err and needle in err and "available:" in err
+
+
 def test_cli_paths_override_config(cwd):
     main(["init"])
     (cwd / "inbox").mkdir()
@@ -112,6 +127,14 @@ def test_ai_flags_are_mutually_exclusive(cwd):
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize("other", ["--no-ai", "--ai"])
+def test_ai_only_cannot_be_combined_with_other_ai_flags(cwd, other):
+    # `--ai-only --no-ai` used to parse fine and silently ENABLE external AI calls.
+    with pytest.raises(SystemExit) as exc:
+        main(["process", "--ai-only", other])
+    assert exc.value.code == 2
+
+
 def test_ai_only_flag_prints_privacy_warning(cwd, capsys):
     main(["init"])
     (cwd / "data" / "a.txt").write_text(FA_LONG, encoding="utf-8")
@@ -119,7 +142,6 @@ def test_ai_only_flag_prints_privacy_warning(cwd, capsys):
     main(["process", "--ai-only"])
     out = capsys.readouterr().out
     assert "AI fallback is ENABLED" in out
-
 
 
 

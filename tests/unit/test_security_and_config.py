@@ -213,3 +213,63 @@ class TestConfigPriority:
     def test_invalid_spacing_mode_is_an_error(self, tmp_path: Path):
         with pytest.raises(ConfigError, match="spacing"):
             load_config(tmp_path, overrides={"normalize": {"spacing": "bogus"}}, environ={})
+
+
+class TestDotenvParsing:
+    def test_utf8_bom_does_not_hide_the_first_key(self, tmp_path: Path):
+        (tmp_path / ".env").write_bytes("﻿GROQ_API_KEY=sk-groq-123456789012\nGROQ_MODEL=g\n".encode("utf-8"))
+        cfg = load_config(tmp_path, environ={})
+        assert cfg.api_keys == {"groq": "sk-groq-123456789012"} and cfg.model_names == {"groq": "g"}
+
+    @pytest.mark.parametrize(
+        ("line", "expected"),
+        [
+            ("GROQ_MODEL=llama-x # free tier", "llama-x"),
+            ("GROQ_MODEL=llama-x\t# tab before comment", "llama-x"),
+            ('GROQ_MODEL="llama-x" # quoted, then a comment', "llama-x"),
+            ("GROQ_MODEL='llama # x'", "llama # x"),  # a # inside quotes belongs to the value
+            ("GROQ_MODEL=llama#x", "llama#x"),  # no whitespace before #: not a comment
+            ('GROQ_MODEL="llama-x"', "llama-x"),
+            ("GROQ_MODEL=llama-x", "llama-x"),
+        ],
+    )
+    def test_inline_comments_and_quotes(self, tmp_path: Path, line: str, expected: str):
+        (tmp_path / ".env").write_text(line + "\n", encoding="utf-8")
+        assert load_config(tmp_path, environ={}).model_names == {"groq": expected}
+
+    def test_boolean_with_inline_comment(self, tmp_path: Path):
+        (tmp_path / ".env").write_text("PARSEXTRACT_AI_ENABLED=true # yes\n", encoding="utf-8")
+        assert load_config(tmp_path, environ={}).ai.enabled is True
+
+
+class TestNumericValidation:
+    @pytest.mark.parametrize(
+        ("section", "key", "value"),
+        [
+            ("ocr", "dpi", 0),
+            ("ocr", "dpi", -300),
+            ("extraction", "timeout_seconds", -1),
+            ("extraction", "timeout_seconds", 0),
+            ("ai", "max_pages", 0),
+            ("ai", "max_retries", -1),
+            ("ai", "retry_backoff_seconds", -0.5),
+            ("validation", "min_chars", -1),
+            ("validation", "min_page_chars", -5),
+        ],
+    )
+    def test_out_of_range_values_are_rejected(self, tmp_path: Path, section: str, key: str, value):
+        with pytest.raises(ConfigError, match=f"{section}.{key}"):
+            load_config(tmp_path, overrides={section: {key: value}}, environ={})
+
+    @pytest.mark.parametrize(("section", "key"), [("ocr", "dpi"), ("ai", "max_pages"), ("extraction", "timeout_seconds")])
+    def test_boolean_is_not_a_number(self, tmp_path: Path, section: str, key: str):
+        with pytest.raises(ConfigError, match=key):
+            load_config(tmp_path, overrides={section: {key: True}}, environ={})
+
+    def test_zero_is_fine_where_it_is_meaningful(self, tmp_path: Path):
+        cfg = load_config(
+            tmp_path,
+            overrides={"ai": {"max_retries": 0, "retry_backoff_seconds": 0}, "validation": {"min_chars": 0}},
+            environ={},
+        )
+        assert cfg.ai.max_retries == 0 and cfg.validation.min_chars == 0

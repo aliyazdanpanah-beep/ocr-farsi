@@ -290,3 +290,75 @@ def test_build_chain_ai_only_with_disabled_ai_still_skips_native_ocr(project, co
     assert len(stages) == 1
     assert stages[0].kind == StageKind.AI
     assert stages[0].skip_reason == "disabled (enable with --ai or ai.enabled = true)"
+
+
+# -- scanned pages inside an otherwise textual PDF -------------------------------------
+# Validation tolerates up to `max_empty_page_ratio` empty pages, but such pages must still be
+# offered to the local OCR engine instead of silently ending up empty in the output.
+
+def _mixed_pdf(project, empty_pages=(3,), total=5):
+    pages = ["" if n in empty_pages else FA_LONG for n in range(1, total + 1)]
+    return make_text_pdf(project / "data" / "mixed.pdf", pages)
+
+
+def test_empty_pages_below_ratio_are_still_sent_to_ocr(project, config, info_for):
+    ocr = FakeOCR({3: "متن بازشناسی‌شده با OCR برای صفحه سوم سند"})
+    orch, _ = build(config, ocr=ocr)
+    assert config.validation.max_empty_page_ratio == 0.3  # 1 of 5 pages (20%) is within the tolerance
+    result = orch.process_document(info_for(_mixed_pdf(project)))
+    assert result.status == DocState.COMPLETED
+    assert ocr.calls == [[3]]
+    assert [pg.method for pg in result.pages] == ["native_pdf", "native_pdf", "ocr", "native_pdf", "native_pdf"]
+    assert result.methods_used == ["native_pdf", "ocr"]
+    assert result.method == "ocr"
+    assert statuses(result) == [("native_pdf", AttemptStatus.SUCCESS), ("ocr", AttemptStatus.SUCCESS)]
+
+
+def test_genuinely_blank_page_keeps_native_result(project, config, info_for):
+    ocr = FakeOCR("")  # OCR finds nothing on the blank page either
+    orch, _ = build(config, ocr=ocr)
+    result = orch.process_document(info_for(_mixed_pdf(project)))
+    assert result.status == DocState.COMPLETED
+    assert ocr.calls == [[3]]
+    assert len(result.pages) == 5 and result.pages[2].text.strip() == ""
+    assert result.methods_used[0] == "native_pdf"
+
+
+def test_ocr_failure_after_a_passed_native_stage_keeps_native_result(project, config, info_for):
+    ocr = FakeOCR(error=raising("ocr_failed", "tesseract crashed"))
+    orch, _ = build(config, ocr=ocr)
+    result = orch.process_document(info_for(_mixed_pdf(project)))
+    assert result.status == DocState.COMPLETED and result.method == "native_pdf"
+    assert result.methods_used == ["native_pdf"]
+    assert statuses(result) == [
+        ("native_pdf", AttemptStatus.SUCCESS),
+        ("ocr", AttemptStatus.ERROR),
+        ("ai", AttemptStatus.SKIPPED),  # AI is disabled by default
+    ]
+
+
+def test_passed_document_is_never_sent_to_ai_for_its_empty_pages(project, config, info_for):
+    # OCR finds nothing on the blank page: the passed document is finished, AI is never reached.
+    ai = FakeAI(FA_LONG)
+    orch, rep = build(config, ocr=FakeOCR(""), ai=ai, enable_ai=True)
+    result = orch.process_document(info_for(_mixed_pdf(project)))
+    assert result.status == DocState.COMPLETED
+    assert ai.calls == 0 and "external_send" not in rep.names()
+
+
+def test_ai_is_skipped_when_ocr_fails_on_an_already_passed_document(project, config, info_for):
+    ai = FakeAI(FA_LONG)
+    ocr = FakeOCR(error=raising("ocr_failed", "tesseract crashed"))
+    orch, rep = build(config, ocr=ocr, ai=ai, enable_ai=True)
+    result = orch.process_document(info_for(_mixed_pdf(project)))
+    assert result.status == DocState.COMPLETED and result.method == "native_pdf"
+    assert ai.calls == 0 and "external_send" not in rep.names()
+    ai_attempt = next(a for a in result.attempts if a.method == "ai")
+    assert ai_attempt.status == AttemptStatus.SKIPPED and "already passed" in ai_attempt.reason
+
+
+def test_without_ocr_a_mostly_textual_pdf_still_completes(project, config, info_for):
+    orch, _ = build(config)  # no OCR engine configured at all
+    result = orch.process_document(info_for(_mixed_pdf(project)))
+    assert result.status == DocState.COMPLETED and result.methods_used == ["native_pdf"]
+    assert statuses(result) == [("native_pdf", AttemptStatus.SUCCESS)]

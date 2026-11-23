@@ -11,7 +11,8 @@ ingestion layer of RAG pipelines. Drop files in `data/`, get one structured JSON
 Each file runs through a chain: **native extraction → local OCR → AI provider (opt-in)**.
 After every stage an independent validator accepts or rejects the output; a rejected or failed
 stage falls through to the next one. One failing document never stops the run.
-Mixed PDFs are handled per page: only pages without text are sent to OCR.
+Mixed PDFs are handled per page: only pages without text are sent to OCR. A document that already passed
+validation is never sent to an AI provider just because some of its pages stay empty (they may be blank).
 
 Supported now: PDF (text and scanned), DOCX, XLSX, TXT, MD, CSV, PNG, JPG.
 
@@ -33,7 +34,8 @@ keeps the previous behaviour. Every page preserves its pre-normalisation text in
 ## Privacy
 
 AI fallback is **off by default**. With `--ai` (or `ai.enabled = true`) pages that local
-extraction cannot read are sent to the configured providers (OpenAI, Gemini). Every send is logged
+extraction cannot read are sent to the configured providers (`ai.providers`; default `groq` and
+`nemotron` via OpenRouter, `openai` and `gemini` are also supported). Every send is logged
 (without content). API keys and AI model names live only in `.env` / environment variables;
 keys are redacted from logs.
 

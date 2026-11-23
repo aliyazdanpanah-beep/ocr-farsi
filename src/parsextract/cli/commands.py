@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from parsextract import __version__
-from parsextract.app import run_process
+from parsextract.app import run_process, validate_provider_names
 from parsextract.cli import output
 from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
@@ -65,6 +65,8 @@ level = "INFO"
 _ENV_TEMPLATE = (
     "GROQ_API_KEY=\n"
     "OPENROUTER_API_KEY=\n"
+    "OPENAI_API_KEY=\n"
+    "GEMINI_API_KEY=\n"
     "GROQ_MODEL=\n"
     "NEMOTRON_MODEL=\n"
     "OPENAI_MODEL=\n"
@@ -92,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
     ai = p_proc.add_mutually_exclusive_group()
     ai.add_argument("--ai", action="store_true", help="enable AI fallback (sends content to external services)")
     ai.add_argument("--no-ai", action="store_true", help="disable AI fallback (overrides config)")
-    p_proc.add_argument("--ai-only", action="store_true", help="use AI providers only (skips native and OCR extraction)")
+    ai.add_argument("--ai-only", action="store_true", help="use AI providers only (skips native and OCR extraction)")
     p_proc.add_argument(
         "--spacing",
         choices=SPACING_MODES,
@@ -159,6 +161,7 @@ def _overrides(args: argparse.Namespace) -> dict[str, dict]:
 def cmd_process(args: argparse.Namespace) -> int:
     try:
         config = load_config(Path.cwd(), args.config, _overrides(args))
+        validate_provider_names(config)
     except ConfigError as exc:
         output.error(str(exc))
         return EXIT_USAGE

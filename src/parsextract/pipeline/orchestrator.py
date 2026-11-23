@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import time
 import traceback
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from parsextract.core.config import Config
@@ -17,6 +18,7 @@ from parsextract.core.models import (
     DocState,
     DocumentResult,
     ExtractionContext,
+    ExtractionResult,
     FileInfo,
     PageContent,
     StageKind,
@@ -36,6 +38,22 @@ def make_document_id(info: FileInfo) -> str:
 
 def _ms(start: float) -> int:
     return int((time.monotonic() - start) * 1000)
+
+
+@dataclass
+class _Validated:
+    """The latest merged result that passed validation (kept in case later stages do not improve it)."""
+
+    stage: Stage
+    raw: ExtractionResult
+    merged: ExtractionResult
+    methods: list[str]
+    expected: Optional[int]
+
+
+def _has_later_ocr(chain: list[Stage], index: int) -> bool:
+    """True when a runnable local OCR stage follows `chain[index]`."""
+    return any(s.kind == StageKind.OCR and not s.skip_reason for s in chain[index + 1:])
 
 
 class Orchestrator:
@@ -116,11 +134,19 @@ class Orchestrator:
         methods: list[str] = []
         bad_pages: list[int] = []
         ran_any = False
+        validated: Optional[_Validated] = None
 
-        for stage in chain:
+        for index, stage in enumerate(chain):
             if stage.skip_reason:
                 result.attempts.append(Attempt(stage.method, stage.provider, AttemptStatus.SKIPPED, stage.skip_reason))
                 self.reporter.stage_skipped(stage)
+                continue
+            if validated is not None and stage.kind == StageKind.AI:
+                # The document already passed validation locally. Pages that stay empty may simply
+                # be blank, so they are never worth sending to an external service.
+                skipped = replace(stage, skip_reason="document already passed validation; AI is not needed")
+                result.attempts.append(Attempt(stage.method, stage.provider, AttemptStatus.SKIPPED, skipped.skip_reason))
+                self.reporter.stage_skipped(skipped)
                 continue
 
             state.transition(state_for_kind(stage.kind), stage.label)
@@ -164,15 +190,13 @@ class Orchestrator:
             if report.passed:
                 result.attempts.append(Attempt(stage.method, stage.provider, AttemptStatus.SUCCESS, None,
                                                _ms(t0), report.score, len(raw.pages), raw.api_calls))
-                state.transition(DocState.COMPLETED)
-                result.status = DocState.COMPLETED
-                result.pages = merged.pages
-                result.method = stage.method
-                result.provider = raw.provider
-                result.kind = stage.kind
-                result.methods_used = list(dict.fromkeys(methods))
-                result.total_pages = expected or len(merged.pages)
-                result.language = detect_language(merged.full_text)
+                validated = _Validated(stage, raw, merged, list(methods), expected)
+                if report.bad_pages and _has_later_ocr(chain, index):
+                    # Validation tolerates a share of empty pages, but a scanned page inside an
+                    # otherwise textual PDF must still be OCR'd: retry just those pages locally.
+                    kept, bad_pages = pages, report.bad_pages
+                    continue
+                self._complete(result, state, validated)
                 return
 
             result.attempts.append(Attempt(stage.method, stage.provider, AttemptStatus.REJECTED,
@@ -183,6 +207,11 @@ class Orchestrator:
             else:
                 kept, bad_pages, methods = {}, [], []  # earlier output is untrustworthy: start over
 
+        if validated is not None:
+            # Later local stages did not improve on a result that had already passed validation.
+            self._complete(result, state, validated)
+            return
+
         reasons = [
             f"{a.method}[{a.provider}] {a.status.value}: {a.reason}" for a in result.attempts if a.reason
         ]
@@ -191,6 +220,21 @@ class Orchestrator:
             f"all {len(runnable)} extraction method(s) failed or were rejected",
             details=reasons,
         )
+
+    @staticmethod
+    def _complete(result: DocumentResult, state: DocumentState, validated: _Validated) -> None:
+        if state.current != DocState.VALIDATING:
+            state.transition(DocState.VALIDATING, "keeping the last validated result")
+        state.transition(DocState.COMPLETED)
+        merged = validated.merged
+        result.status = DocState.COMPLETED
+        result.pages = merged.pages
+        result.method = validated.stage.method
+        result.provider = validated.raw.provider
+        result.kind = validated.stage.kind
+        result.methods_used = list(dict.fromkeys(validated.methods))
+        result.total_pages = validated.expected or len(merged.pages)
+        result.language = detect_language(merged.full_text)
 
     def _record_error(self, result: DocumentResult, stage: Stage, code: str, message: str, t0: float) -> None:
         message = redact(message, self.config.secrets)

@@ -80,6 +80,21 @@ def test_process_bad_config_is_a_usage_error(cwd, capsys):
     assert "unknown option" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("toml", "needle"),
+    [
+        ('[ocr]\nproviders = ["tessract"]\n', "ocr.providers: tessract"),
+        ('[ai]\nproviders = ["groq", "gemin"]\n', "ai.providers: gemin"),
+    ],
+)
+def test_misspelt_provider_name_is_a_usage_error(cwd, capsys, toml, needle):
+    main(["init"])
+    (cwd / "config" / "parsextract.toml").write_text(toml)
+    assert main(["process"]) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "unknown provider" in err and needle in err and "available:" in err
+
+
 def test_cli_paths_override_config(cwd):
     main(["init"])
     (cwd / "inbox").mkdir()

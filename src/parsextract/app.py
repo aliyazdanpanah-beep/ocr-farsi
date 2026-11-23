@@ -6,11 +6,12 @@ import time
 from typing import Optional
 
 from parsextract import __version__
-from parsextract.ai.providers import build_ai_providers
+from parsextract.ai.providers import AI_REGISTRY, build_ai_providers
 from parsextract.core.config import Config
+from parsextract.core.exceptions import ConfigError
 from parsextract.core.models import DocState, DocumentResult, RunSummary
 from parsextract.extractors import default_extractors
-from parsextract.ocr.providers import build_ocr_providers
+from parsextract.ocr.providers import OCR_REGISTRY, build_ocr_providers
 from parsextract.output.json_writer import JsonWriter
 from parsextract.pipeline.orchestrator import Orchestrator
 from parsextract.pipeline.strategy import Registry
@@ -19,6 +20,19 @@ from parsextract.reporting.summary import build_summary, save_last_run
 from parsextract.scanner.discovery import discover
 from parsextract.scanner.file_detection import identify
 from parsextract.validation.quality import QualityValidator
+
+
+def validate_provider_names(config: Config) -> None:
+    """Fail fast on a misspelt provider name (e.g. "tessract") instead of skipping that stage."""
+    for option, names, known in (
+        ("ocr.providers", config.ocr.providers, OCR_REGISTRY),
+        ("ai.providers", config.ai.providers, AI_REGISTRY),
+    ):
+        unknown = [n for n in names if n not in known]
+        if unknown:
+            raise ConfigError(
+                f"unknown provider(s) in {option}: {', '.join(unknown)} (available: {', '.join(sorted(known))})"
+            )
 
 
 def default_registry(config: Config) -> Registry:

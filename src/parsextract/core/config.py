@@ -7,6 +7,7 @@ API keys and AI model names come only from the environment / .env, never from th
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
@@ -141,19 +142,35 @@ def _parse_bool(value: Any) -> bool:
     raise ConfigError(f"cannot interpret {value!r} as a boolean")
 
 
+_INLINE_COMMENT = re.compile(r"\s+#.*$")
+
+
+def _parse_env_value(raw: str) -> str:
+    """Value part of a `KEY=value` line.
+
+    A quoted value ends at its closing quote (a trailing comment is ignored and a `#` inside the
+    quotes is kept). An unquoted value ends at the first ` #`, like in common dotenv readers.
+    """
+    value = raw.strip()
+    if value[:1] in ("'", '"'):
+        end = value.find(value[0], 1)
+        if end != -1:
+            return value[1:end]
+    return _INLINE_COMMENT.sub("", value).strip()
+
+
 def load_dotenv(path: Path, environ: dict[str, str]) -> None:
     """Minimal .env reader. Existing environment variables always win."""
     if not path.is_file():
         return
-    for raw in path.read_text(encoding="utf-8").splitlines():
+    # utf-8-sig: a BOM (added by some Windows editors) would otherwise glue itself to the first key.
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
         key = key.strip().removeprefix("export ").strip()
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
+        value = _parse_env_value(value)
         if key and key not in environ and value != "":
             environ[key] = value
 
@@ -167,10 +184,10 @@ def _apply_section(section_obj: Any, values: Mapping[str, Any], name: str, origi
         try:
             if isinstance(current, bool):
                 value = _parse_bool(value)
-            elif isinstance(current, int):
-                value = int(value)
-            elif isinstance(current, float):
-                value = float(value)
+            elif isinstance(current, (int, float)):
+                if isinstance(value, bool):  # `dpi = true` must not silently become 1
+                    raise TypeError("a boolean is not a number")
+                value = int(value) if isinstance(current, int) else float(value)
             elif isinstance(current, list):
                 if isinstance(value, str):
                     value = [v.strip() for v in value.split(",") if v.strip()]
@@ -251,6 +268,23 @@ def _validate(config: Config) -> None:
             raise ConfigError(f"validation.{name} must be between 0 and 1")
     if config.extraction.max_file_size_mb <= 0 or config.extraction.max_pages <= 0:
         raise ConfigError("extraction limits must be positive")
+    positive = {
+        "extraction.timeout_seconds": config.extraction.timeout_seconds,
+        "ocr.dpi": config.ocr.dpi,
+        "ai.max_pages": config.ai.max_pages,  # 0 would switch AI off silently; use ai.enabled instead
+    }
+    for name, number in positive.items():
+        if number <= 0:
+            raise ConfigError(f"{name} must be greater than 0, got {number!r}")
+    non_negative = {
+        "ai.max_retries": config.ai.max_retries,
+        "ai.retry_backoff_seconds": config.ai.retry_backoff_seconds,
+        "validation.min_chars": v.min_chars,
+        "validation.min_page_chars": v.min_page_chars,
+    }
+    for name, number in non_negative.items():
+        if number < 0:
+            raise ConfigError(f"{name} must not be negative, got {number!r}")
     if config.normalize.spacing not in SPACING_MODES:
         raise ConfigError(
             "normalize.spacing must be one of " + ", ".join(SPACING_MODES)

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from parsextract import __version__
-from parsextract.app import run_process
+from parsextract.app import run_process, validate_provider_names
 from parsextract.cli import output
 from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
@@ -159,6 +159,7 @@ def _overrides(args: argparse.Namespace) -> dict[str, dict]:
 def cmd_process(args: argparse.Namespace) -> int:
     try:
         config = load_config(Path.cwd(), args.config, _overrides(args))
+        validate_provider_names(config)
     except ConfigError as exc:
         output.error(str(exc))
         return EXIT_USAGE

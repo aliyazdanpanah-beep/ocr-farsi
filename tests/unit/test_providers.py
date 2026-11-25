@@ -150,8 +150,11 @@ class TestHttpHandling:
 
 
 class TestLimitsAndRegistry:
-    def test_ai_max_pages_bounds_calls(self, project, info_for, ctx, monkeypatch):
+    def test_ai_max_pages_bounds_calls_for_a_page_filter(self, project, info_for, ctx, monkeypatch):
+        # Only pages local extraction left empty are requested; the rest are already present,
+        # so a partial AI pass is useful and is capped at ai.max_pages.
         info = info_for(make_scanned_pdf(project / "data" / "s.pdf", pages=5))
+        ctx.page_filter = frozenset({1, 2, 3, 4, 5})
         ctx.config.ai.max_pages = 2
         provider = GroqProvider(KEY, MODEL)
         rec = Recorder(groq_reply("page text"))

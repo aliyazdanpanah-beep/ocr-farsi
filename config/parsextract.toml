@@ -21,7 +21,7 @@ compute_confidence = false  # extra pass; confidence stays null when false
 [ai]
 enabled = false             # sending documents to external services must be explicit
 providers = ["groq", "nemotron"]
-max_pages = 20              # per document, to bound cost/privacy exposure
+max_pages = 20              # per document, to bound cost/privacy exposure; a longer document is refused before any request
 max_retries = 2
 
 [validation]

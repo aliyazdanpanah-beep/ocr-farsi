@@ -23,6 +23,18 @@ def _pick_font() -> Path | None:
     return next((p for p in _FONT_CANDIDATES if p.exists()), None)
 
 
+def _visual_order(line: str) -> str:
+    """A right-to-left line as it is laid out on the page: the first letter is the rightmost.
+
+    reportlab draws glyphs left to right, so a Persian line drawn in logical order would be a
+    visually reversed PDF (and the extractor, correctly, reads it back reversed). Real PDFs lay
+    Persian out right to left, which this models by drawing the reversed string.
+    """
+    letters = [c for c in line if c.isalpha()]
+    persian = sum(1 for c in letters if "\u0600" <= c <= "\u06ff")
+    return line[::-1] if letters and persian * 2 > len(letters) else line
+
+
 def make_text_pdf(path: Path, pages: Sequence[str]) -> Path:
     """PDF with a real text layer, using a Persian-capable font when available."""
     from reportlab.pdfbase import pdfmetrics
@@ -39,7 +51,7 @@ def make_text_pdf(path: Path, pages: Sequence[str]) -> Path:
         c.setFont(font, 14)
         y = 780
         for line in text.split("\n"):
-            c.drawString(60, y, line)
+            c.drawString(60, y, _visual_order(line))
             y -= 24
         c.showPage()
     c.save()

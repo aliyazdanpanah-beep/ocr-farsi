@@ -61,7 +61,7 @@ def run_process(
     processable = [i for i in infos if i.is_processable]
     reporter.scan_done(len(processable), unsupported)
 
-    orchestrator = Orchestrator(config, registry, QualityValidator(config.validation), reporter)
+    orchestrator = Orchestrator(config, registry, QualityValidator(config.validation, config.extraction.languages), reporter)
     writer = JsonWriter(config.output_path, processable)
 
     results: list[DocumentResult] = [orchestrator.unsupported_result(i) for i in unsupported]

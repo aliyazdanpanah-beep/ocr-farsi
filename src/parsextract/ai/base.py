@@ -92,6 +92,18 @@ class BaseAIProvider:
             raise ExtractionError("ai_not_configured", f"{self.name}: API key or model is not set")
         started = time.monotonic()
         limit = ctx.config.ai.max_pages
+        if ctx.page_filter is None:
+            # The whole document is requested. Sending only the first `limit` pages can never
+            # pass the "all expected pages" check, so refuse before spending any request.
+            wanted = info.page_count or 1
+            if wanted > limit:
+                raise ExtractionError(
+                    "ai_page_limit",
+                    f"{self.name}: the document has {wanted} pages but ai.max_pages is {limit}; no page was "
+                    f"sent. Raise ai.max_pages to at least {wanted} or split the document.",
+                )
+        # With a page filter (only pages that local extraction left empty) the rest of the
+        # document is already present, so a partial AI pass is still useful: cap it at `limit`.
         pages: list[PageContent] = []
         calls = 0
         for count, item in enumerate(load_page_images(info, ctx, dpi=min(ctx.config.ocr.dpi, 200)), start=1):

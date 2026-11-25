@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Iterable
+
 from parsextract.core.config import ValidationConfig
 from parsextract.core.models import CheckResult, ExtractionResult, FileInfo, ValidationReport
 from parsextract.validation import checks
@@ -15,8 +17,10 @@ class QualityValidator:
     Real accuracy (CER/WER) is measured only against ground truth in `benchmarks/`.
     """
 
-    def __init__(self, config: ValidationConfig) -> None:
+    def __init__(self, config: ValidationConfig, languages: Iterable[str] = ("fa",)) -> None:
         self.config = config
+        # Persian-specific sanity checks only run when Persian is one of the expected languages.
+        self.persian_expected = any(str(lang).lower().startswith(("fa", "per")) for lang in languages)
 
     def validate(self, result: ExtractionResult, info: FileInfo) -> ValidationReport:
         cfg = self.config
@@ -38,6 +42,7 @@ class QualityValidator:
             checks.check_expected_pages(result.pages, expected),
             checks.check_invalid_chars(text, cfg.max_invalid_char_ratio),
             checks.check_persian_ratio(text, cfg.min_persian_ratio, cfg.require_persian),
+            checks.check_text_sanity(result.pages, self.persian_expected),
         ]
         failed = [c for c in results if not c.passed]
         score = sum(c.score for c in results) / len(results)

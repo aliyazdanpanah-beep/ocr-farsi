@@ -30,6 +30,12 @@ _ARABIC_TO_PERSIAN = {
     "\u0643": "\u06A9",  # ك → ک
 }
 
+# Persian/Arabic *letters* only. The block U+0600-06FF also holds digits (U+0660-0669,
+# U+06F0-06F9) and Arabic punctuation (U+060C, U+061B, U+061F), which must not be treated as
+# letters: "۳.۵" and "۱۲:۳۰" are numbers, not two words joined by punctuation.
+_FA_LETTERS = "\u0620-\u064A\u066E-\u06D5\u06FA-\u06FF"
+_FA_DIGITS = "0-9\u0660-\u0669\u06F0-\u06F9"
+
 # A Persian token candidate for segmentation: letters only, no ZWNJ/digits/Latin.
 _GLUED_TOKEN = re.compile(r"(?<![\w\u200c])[\u0600-\u06FF]{10,}(?![\w\u200c])")
 _PERSIAN_LETTER = re.compile(r"[\u0600-\u06FF]")
@@ -49,10 +55,10 @@ _PROTECTED = re.compile(
 _SPACE_RUN = re.compile(r"[ \t]{2,}")
 
 # Verb prefixes: می / نمی followed by a Persian verb.
-_VERB_PREFIX = re.compile(r"(?<![\u0600-\u06FF])(نمی|می)[ \t]+(?=[\u0600-\u06FF])")
+_VERB_PREFIX = re.compile(rf"(?<![{_FA_LETTERS}])(نمی|می)[ \t]+(?=[{_FA_LETTERS}])")
 
 # Suffixes that attach to the preceding word with a ZWNJ.
-_SUFFIX = re.compile(r"([\u0600-\u06FF]{2,})[ \t]+(ترین|های|ها|تر|مان|تان|شان)(?![\u0600-\u06FF])")
+_SUFFIX = re.compile(rf"([{_FA_LETTERS}]{{2,}})[ \t]+(ترین|های|ها|تر|مان|تان|شان)(?![{_FA_LETTERS}])")
 
 _COMPARATIVE = {"تر", "ترین"}
 _PREPOSITIONS = {
@@ -62,11 +68,13 @@ _PREPOSITIONS = {
 _POSSESSIVE = {"مان", "تان", "شان"}
 
 _PERSIAN_PUNCT_NO_SPACE_BEFORE = re.compile(r"[ \t]+([،؛:؟!])")
-_PERSIAN_PUNCT_SPACE_AFTER = re.compile(r"([،؛؟!])(?=[^\s])")
-_PERIOD_SPACE_BEFORE = re.compile(r"(?<=[\u0600-\u06FF])[ \t]+\.(?![0-9])")
-_PERIOD_SPACE_AFTER = re.compile(r"(?<=[\u0600-\u06FF])\.(?=[\u0600-\u06FF])")
-_COLON_SPACE_BEFORE = re.compile(r"(?<=[\u0600-\u06FF])[ \t]+:")
-_COLON_SPACE_AFTER = re.compile(r"(?<=[\u0600-\u06FF]):(?=[\u0600-\u06FF])")
+# A space is added after ، ؛ ؟ ! unless what follows is whitespace, more punctuation ("!!!", "؟؟؟",
+# "؟!"), a closing bracket/quote, or (for "،") the next digit of a number such as "۱،۲۳۴".
+_PERSIAN_PUNCT_SPACE_AFTER = re.compile(r"([،؛؟!])(?=[^\s،؛؟!:.…)\]}»\"'”’])")
+_PERIOD_SPACE_BEFORE = re.compile(rf"(?<=[{_FA_LETTERS}])[ \t]+\.(?![0-9])")
+_PERIOD_SPACE_AFTER = re.compile(rf"(?<=[{_FA_LETTERS}])\.(?=[{_FA_LETTERS}])")
+_COLON_SPACE_BEFORE = re.compile(rf"(?<=[{_FA_LETTERS}])[ \t]+:")
+_COLON_SPACE_AFTER = re.compile(rf"(?<=[{_FA_LETTERS}]):(?=[{_FA_LETTERS}])")
 
 
 def _protected_spans(text: str, protect_tables: bool = True) -> list[tuple[int, int]]:
@@ -106,12 +114,25 @@ def _has_persian(text: str) -> bool:
     return _PERSIAN_LETTER.search(text) is not None
 
 
+_DIGIT_CHARS = frozenset("0123456789\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669"
+                         "\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9")
+
+
+def _space_after_punctuation(match: re.Match[str]) -> str:
+    """Insert the space after Persian punctuation, except inside a digit group ("۱،۲۳۴")."""
+    mark = match.group(1)
+    text, start, end = match.string, match.start(), match.end()
+    if mark == "،" and start > 0 and text[start - 1] in _DIGIT_CHARS and end < len(text) and text[end] in _DIGIT_CHARS:
+        return mark
+    return mark + " "
+
+
 def _normalize_punctuation(text: str) -> str:
     text = _SPACE_RUN.sub(" ", text)
     text = _PERSIAN_PUNCT_NO_SPACE_BEFORE.sub(r"\1", text)
     text = _PERIOD_SPACE_BEFORE.sub(".", text)
     text = _COLON_SPACE_BEFORE.sub(":", text)
-    text = _PERSIAN_PUNCT_SPACE_AFTER.sub(r"\1 ", text)
+    text = _PERSIAN_PUNCT_SPACE_AFTER.sub(_space_after_punctuation, text)
     text = _PERIOD_SPACE_AFTER.sub(". ", text)
     text = _COLON_SPACE_AFTER.sub(": ", text)
     return text

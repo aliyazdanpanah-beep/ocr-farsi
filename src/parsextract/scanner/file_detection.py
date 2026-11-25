@@ -41,6 +41,13 @@ def _info(path: Path, rel: str, size: int, sha: str, fmt: Optional[str], **kw) -
     return FileInfo(path=path, relative_path=rel, format=fmt, size=size, sha256=sha, **kw)
 
 
+def _has_pdf_signature(head: bytes, ext: str) -> bool:
+    """`%PDF-` must open the file. PDF readers tolerate up to 1 KiB of junk before it, but that
+    leniency is only granted to files that claim to be PDFs: a .txt that merely mentions
+    "%PDF-" in its first lines is text, not a corrupt PDF."""
+    return head.startswith(b"%PDF-") or (ext == ".pdf" and b"%PDF-" in head[:1024])
+
+
 def identify(path: Path, data_dir: Path, config: Config) -> FileInfo:
     """Build a FileInfo. Never raises for bad input; problems are recorded on the result."""
     try:
@@ -75,7 +82,7 @@ def identify(path: Path, data_dir: Path, config: Config) -> FileInfo:
         )
 
     # ---- signature based detection -------------------------------------------------
-    if b"%PDF-" in head[:1024]:
+    if _has_pdf_signature(head, ext):
         return _identify_pdf(path, rel, size, sha)
     if head.startswith(_PNG):
         return _info(path, rel, size, sha, "png")

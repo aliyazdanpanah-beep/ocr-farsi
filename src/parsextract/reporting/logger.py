@@ -23,7 +23,7 @@ from parsextract.core.models import (
     ValidationReport,
 )
 from parsextract.core.security import redact
-from parsextract.reporting.summary import format_summary
+from parsextract.reporting.summary import format_lexicon, format_summary
 
 _LEVELS = {"DEBUG": 10, "INFO": 20, "WARNING": 30, "SUCCESS": 20, "ERROR": 40}
 
@@ -225,11 +225,23 @@ class ConsoleReporter(Reporter):
         if result.status == DocState.COMPLETED:
             self._emit("SUCCESS", "document_end", f"Completed in {seconds:.2f}s",
                        status="COMPLETED", method=result.method, provider=result.provider, duration_ms=result.duration_ms)
+            self._lexicon(result)
         else:
             reason = result.errors[0]["message"] if result.errors else "unknown error"
             self._emit("ERROR", "document_end", f"Failed after {seconds:.2f}s: {reason}",
                        status=result.status.value, duration_ms=result.duration_ms)
         self._doc = None
+
+    def _lexicon(self, result: DocumentResult) -> None:
+        report = result.lexicon
+        if report is None:
+            return
+        for line in format_lexicon(report):
+            self.info(line, event="lexicon", action=report.action, coverage=report.coverage,
+                      tokens=report.tokens, known_tokens=report.known_tokens,
+                      dictionary_size=report.dictionary_size, reliable=report.reliable)
+        if report.unknown_sample:
+            self.debug("Unknown words (most frequent): " + " ".join(report.unknown_sample), event="lexicon_unknown")
 
     def close(self) -> None:
         if self._log_fh is not None:

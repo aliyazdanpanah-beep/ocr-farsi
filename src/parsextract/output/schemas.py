@@ -4,10 +4,32 @@ from __future__ import annotations
 
 from typing import Any
 
-from parsextract.core.models import DocumentResult
+from parsextract.core.models import DocumentResult, LexiconReport
 
 SCHEMA_VERSION = "1.1"
 SUPPORTED_SCHEMA_VERSIONS = {"1.0", SCHEMA_VERSION}
+
+
+def lexicon_to_dict(report: LexiconReport) -> dict[str, Any]:
+    """The optional `lexicon` block. `coverage` is lexical validity (0..1), not accuracy."""
+    data: dict[str, Any] = {
+        "action": report.action,
+        "dictionary_size": report.dictionary_size,
+        "tokens": report.tokens,
+    }
+    if report.action == "evaluated":
+        data.update(
+            coverage=report.coverage,
+            known_tokens=report.known_tokens,
+            reliable=report.reliable,
+            note=report.note,
+            unknown_sample=report.unknown_sample,
+            pages=report.pages,
+            foreign_letter_ratio=report.foreign_letter_ratio,
+        )
+    elif report.action == "learned":
+        data["new_words"] = report.new_words
+    return data
 
 
 def to_json_dict(result: DocumentResult) -> dict[str, Any]:
@@ -25,7 +47,7 @@ def to_json_dict(result: DocumentResult) -> dict[str, Any]:
     ]
     processed = sum(1 for p in result.pages if p.text.strip())
     total = result.total_pages or len(result.pages)
-    return {
+    data = {
         "schema_version": SCHEMA_VERSION,
         "document_id": result.document_id,
         "source": {
@@ -61,6 +83,9 @@ def to_json_dict(result: DocumentResult) -> dict[str, Any]:
         },
         "errors": result.errors,
     }
+    if result.lexicon is not None:
+        data["lexicon"] = lexicon_to_dict(result.lexicon)
+    return data
 
 
 class SchemaError(ValueError):
@@ -117,3 +142,10 @@ def validate_output_dict(data: dict[str, Any]) -> None:
         raise SchemaError("a failed document must carry at least one error")
     if data["status"] == "success" and "attempts" not in data["extraction"]:
         raise SchemaError("extraction.attempts is required")
+    lexicon = data.get("lexicon")
+    if lexicon is not None:
+        if not isinstance(lexicon, dict) or lexicon.get("action") not in {"evaluated", "learned", "already_learned"}:
+            raise SchemaError("lexicon.action must be evaluated, learned or already_learned")
+        coverage = lexicon.get("coverage")
+        if coverage is not None and not (isinstance(coverage, (int, float)) and 0.0 <= coverage <= 1.0):
+            raise SchemaError("lexicon.coverage must be a number between 0 and 1 or null")

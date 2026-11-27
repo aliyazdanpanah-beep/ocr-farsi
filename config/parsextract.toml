@@ -35,5 +35,12 @@ min_persian_ratio = 0.3
 [normalize]
 spacing = "rules"           # off | rules | segment (segment uses a built-in word list)
 
+[lexicon]
+enabled = true              # learn words from trusted files and report how much of the rest is known vocabulary
+path = "lexicon/lexicon.sqlite"   # built from your own documents: never commit it
+learn_from = ["docx", "xlsx", "txt", "md"]   # native text only; OCR/AI output and images are never learned
+min_count = 2               # a word becomes known after this many occurrences (keeps typos out)
+min_words = 2000            # below this dictionary size the percentage is flagged as unreliable
+
 [logging]
 level = "INFO"              # DEBUG | INFO | WARNING | ERROR

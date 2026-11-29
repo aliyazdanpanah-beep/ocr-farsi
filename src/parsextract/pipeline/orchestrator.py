@@ -24,6 +24,7 @@ from parsextract.core.models import (
     StageKind,
 )
 from parsextract.core.security import redact
+from parsextract.lexicon import LexiconService
 from parsextract.normalize import normalize_result
 from parsextract.pipeline.fallback import build_merged_result, keep_partial, merge_pages
 from parsextract.pipeline.state import DocumentState, state_for_kind
@@ -57,8 +58,16 @@ def _has_later_ocr(chain: list[Stage], index: int) -> bool:
 
 
 class Orchestrator:
-    def __init__(self, config: Config, registry: Registry, validator: Validator, reporter: Optional[Reporter] = None) -> None:
+    def __init__(
+        self,
+        config: Config,
+        registry: Registry,
+        validator: Validator,
+        reporter: Optional[Reporter] = None,
+        lexicon: Optional[LexiconService] = None,
+    ) -> None:
         self.config = config
+        self.lexicon = lexicon
         self.registry = registry
         self.validator = validator
         self.reporter = reporter or Reporter()
@@ -86,6 +95,8 @@ class Orchestrator:
             message = redact(f"unexpected internal error: {type(exc).__name__}: {exc}", self.config.secrets)
             self.reporter.debug(traceback.format_exc(), event="traceback")
             self._fail(result, state, "internal_error", message)
+        if self.lexicon is not None and result.succeeded:
+            self.lexicon.process(info, result)  # never raises; attaches result.lexicon
         result.duration_ms = _ms(started)
         self.reporter.document_end(result)
         return result

@@ -20,7 +20,7 @@ EXIT_OK = 0
 EXIT_FAILED_DOCS = 1
 EXIT_USAGE = 2
 
-_GITIGNORE_LINES = [".env", "output/*", "logs/*"]
+_GITIGNORE_LINES = [".env", "output/*", "logs/*", "lexicon/*"]
 
 _CONFIG_TEMPLATE = """\
 # ParsExtract configuration. Priority: CLI > this file > environment/.env > defaults.
@@ -57,6 +57,13 @@ min_persian_ratio = 0.3
 
 [normalize]
 spacing = "rules"    # off | rules | segment
+
+[lexicon]
+enabled = true       # learn words from Word/Excel/text/Markdown files; report coverage for the rest
+path = "lexicon/lexicon.sqlite"   # built from your own documents: keep it out of git
+learn_from = ["docx", "xlsx", "txt", "md"]
+min_count = 2        # a word becomes known after this many occurrences
+min_words = 2000     # below this dictionary size the percentage is marked unreliable
 
 [logging]
 level = "INFO"
@@ -95,6 +102,7 @@ def build_parser() -> argparse.ArgumentParser:
     ai.add_argument("--ai", action="store_true", help="enable AI fallback (sends content to external services)")
     ai.add_argument("--no-ai", action="store_true", help="disable AI fallback (overrides config)")
     ai.add_argument("--ai-only", action="store_true", help="use AI providers only (skips native and OCR extraction)")
+    p_proc.add_argument("--no-lexicon", action="store_true", help="do not learn words or report lexicon coverage")
     p_proc.add_argument(
         "--spacing",
         choices=SPACING_MODES,
@@ -149,6 +157,8 @@ def _overrides(args: argparse.Namespace) -> dict[str, dict]:
         overrides["logging"] = {"level": "DEBUG"}
     if args.spacing:
         overrides["normalize"] = {"spacing": args.spacing}
+    if args.no_lexicon:
+        overrides["lexicon"] = {"enabled": False}
     if args.ai_only:
         overrides["ai"] = {"enabled": True, "ai_only": True}
     elif args.ai:

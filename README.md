@@ -68,3 +68,161 @@ All AI providers are tested with mocks; no network or API key is needed.
 - Persian PDFs whose text layer is stored in visual order may extract reversed; validation does not detect this yet.
 - Real Persian OCR quality is unmeasured until the benchmark dataset (`benchmarks/`) exists.
 - No parallel processing, resume, or license file yet (open decisions in the architecture doc).
+
+## Installing Tesseract (for local OCR)
+
+Scanned PDFs and images are read with [Tesseract](https://github.com/tesseract-ocr/tesseract).
+ParsExtract needs two things on your machine, in addition to `pip install -e ".[ocr]"`:
+
+1. the **`tesseract` program**, reachable on your `PATH`
+2. the **Persian language data** (`fas`). English (`eng`) is optional but useful for mixed documents.
+
+Text-only files (DOCX, XLSX, TXT, MD, CSV, and PDFs that already contain text) work without Tesseract.
+
+### Linux
+
+```bash
+# Debian / Ubuntu
+sudo apt update
+sudo apt install tesseract-ocr tesseract-ocr-fas tesseract-ocr-eng
+
+# Fedora
+sudo dnf install tesseract tesseract-langpack-fas tesseract-langpack-eng
+
+# Arch
+sudo pacman -S tesseract tesseract-data-fas tesseract-data-eng
+```
+
+### macOS (Homebrew)
+
+```bash
+brew install tesseract tesseract-lang
+```
+
+`tesseract-lang` contains the language data for all languages, including Persian (`fas`).
+
+### Windows
+
+1. Install the Windows build from [UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki)
+   (or run `winget install UB-Mannheim.TesseractOCR`).
+2. In the installer, open **Additional language data** and tick **Persian** (and **English** if you want it).
+3. Add the install folder (by default `C:\Program Files\Tesseract-OCR`) to your `PATH`:
+   *Start → "Edit the system environment variables" → Environment Variables → Path → New*.
+4. Open a **new** terminal so the new `PATH` is picked up.
+
+### Check that it works
+
+```bash
+tesseract --version
+tesseract --list-langs
+```
+
+The list must contain `fas` (and `eng` if you installed it). Then:
+
+```bash
+pip install -e ".[ocr]"
+parsextract init
+# put a scanned PDF or an image into data/
+parsextract process -v
+```
+
+In the summary, a scanned file should show `OCR: 1`.
+
+### Adding Persian by hand (when your package has no `fas` package)
+
+1. Run `tesseract --list-langs`. The first line shows the data folder, for example
+   `/usr/share/tesseract-ocr/5/tessdata/` (macOS/Homebrew: `$(brew --prefix)/share/tessdata`).
+2. Download `fas.traineddata` from the
+   [`tessdata_fast`](https://github.com/tesseract-ocr/tessdata_fast) repository
+   (smaller and faster) or [`tessdata_best`](https://github.com/tesseract-ocr/tessdata_best)
+   (slower, usually more accurate) and copy it into that folder (you may need `sudo` / administrator rights).
+3. Run `tesseract --list-langs` again to confirm `fas` appears.
+
+### Troubleshooting
+
+| Message from ParsExtract | Meaning and fix |
+|---|---|
+| `tesseract binary not found on PATH` | Tesseract is not installed or its folder is not in `PATH`. Reinstall, fix `PATH`, open a new terminal. |
+| `missing tesseract language data: fas` | The program is installed but Persian data is not. Install the `fas` package or add `fas.traineddata` as above. |
+| `pytesseract is not installed` | Run `pip install -e ".[ocr]"`. |
+| OCR is skipped and the document goes to the next stage | Run `parsextract process -v` to see the reason for each stage. |
+
+---
+
+## نصب Tesseract (برای OCR محلی)
+
+PDFهای اسکن‌شده و تصویرها با [Tesseract](https://github.com/tesseract-ocr/tesseract) خوانده می‌شوند.
+علاوه بر `pip install -e ".[ocr]"` دو چیز باید روی سیستم باشد:
+
+۱. برنامهٔ **`tesseract`** که در `PATH` پیدا شود
+۲. **داده زبان فارسی** (`fas`). انگلیسی (`eng`) اختیاری است و برای اسناد ترکیبی مفید است.
+
+فایل‌های متنی (DOCX، XLSX، TXT، MD، CSV و PDFهایی که از قبل لایهٔ متنی دارند) بدون Tesseract هم کار می‌کنند.
+
+### لینوکس
+
+```bash
+# Debian / Ubuntu
+sudo apt update
+sudo apt install tesseract-ocr tesseract-ocr-fas tesseract-ocr-eng
+
+# Fedora
+sudo dnf install tesseract tesseract-langpack-fas tesseract-langpack-eng
+
+# Arch
+sudo pacman -S tesseract tesseract-data-fas tesseract-data-eng
+```
+
+### macOS (با Homebrew)
+
+```bash
+brew install tesseract tesseract-lang
+```
+
+بستهٔ `tesseract-lang` داده همهٔ زبان‌ها از جمله فارسی (`fas`) را دارد.
+
+### ویندوز
+
+۱. نسخهٔ ویندوز را از [UB Mannheim](https://github.com/UB-Mannheim/tesseract/wiki) نصب کنید
+   (یا دستور `winget install UB-Mannheim.TesseractOCR` را بزنید).
+۲. در نصب‌کننده بخش **Additional language data** را باز کنید و **Persian** (و در صورت نیاز **English**) را تیک بزنید.
+۳. پوشهٔ نصب (پیش‌فرض `C:\Program Files\Tesseract-OCR`) را به `PATH` اضافه کنید:
+   *Start ← «Edit the system environment variables» ← Environment Variables ← Path ← New*.
+۴. یک ترمینال **جدید** باز کنید تا `PATH` تازه خوانده شود.
+
+### بررسی نصب
+
+```bash
+tesseract --version
+tesseract --list-langs
+```
+
+در فهرست باید `fas` باشد (و اگر نصب کرده‌اید `eng`). بعد:
+
+```bash
+pip install -e ".[ocr]"
+parsextract init
+# یک PDF اسکن‌شده یا تصویر را در data/ بگذارید
+parsextract process -v
+```
+
+در خلاصه، برای فایل اسکن‌شده باید `OCR: 1` را ببینید.
+
+### افزودن دستی زبان فارسی (اگر بستهٔ `fas` در توزیع شما نیست)
+
+۱. `tesseract --list-langs` را اجرا کنید. خط اول پوشهٔ داده را نشان می‌دهد، مثلاً
+   `/usr/share/tesseract-ocr/5/tessdata/` (در macOS با Homebrew: `$(brew --prefix)/share/tessdata`).
+۲. فایل `fas.traineddata` را از مخزن
+   [`tessdata_fast`](https://github.com/tesseract-ocr/tessdata_fast) (کوچک‌تر و سریع‌تر) یا
+   [`tessdata_best`](https://github.com/tesseract-ocr/tessdata_best) (کندتر و معمولاً دقیق‌تر)
+   دانلود و در همان پوشه کپی کنید (ممکن است `sudo` یا دسترسی مدیر لازم باشد).
+۳. دوباره `tesseract --list-langs` را اجرا کنید و ببینید `fas` آمده است.
+
+### رفع خطا
+
+| پیام ParsExtract | معنی و راه‌حل |
+|---|---|
+| `tesseract binary not found on PATH` | Tesseract نصب نیست یا پوشه‌اش در `PATH` نیست. دوباره نصب کنید، `PATH` را درست کنید و ترمینال جدید باز کنید. |
+| `missing tesseract language data: fas` | برنامه نصب است ولی داده فارسی نیست. بستهٔ `fas` را نصب کنید یا `fas.traineddata` را دستی اضافه کنید. |
+| `pytesseract is not installed` | دستور `pip install -e ".[ocr]"` را اجرا کنید. |
+| OCR رد می‌شود و سند به مرحلهٔ بعد می‌رود | با `parsextract process -v` دلیل هر مرحله را ببینید. |

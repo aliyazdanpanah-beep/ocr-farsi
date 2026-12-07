@@ -7,8 +7,22 @@ It is not copied from any third-party frequency corpus, so it carries the projec
 own licence (no external data licence to verify). It is intentionally conservative:
 unknown names and rare compounds simply remain unsplit.
 
-Only the ``segment`` spacing mode uses this list; the default ``rules`` mode never
-consults it.
+The ``segment`` spacing mode, the ``text_sanity`` check (reversed-text detection) and the
+lexicon seed all read this list; the default ``rules`` spacing mode never consults it.
+
+Adding words
+------------
+Write the words yourself or take them from a source whose licence allows it: never copy a
+copyrighted dictionary. Use Persian ی and ک (not Arabic ي ك), ZWNJ inside compounds, and add
+stems rather than inflected forms. ``tests/unit/test_wordlist_fa.py`` checks every rule below
+and explains any failure:
+
+* no duplicates, no digits, Latin letters, punctuation, vowel marks or tatweel;
+* ZWNJ only between two letters;
+* no one-letter words, and a new two-letter word needs an explicit decision in that test;
+* no new pair of words that are each other's mirror image (it weakens reversed-text detection).
+
+Run ``pytest tests/unit/test_wordlist_fa.py`` before opening a pull request.
 """
 
 from __future__ import annotations
@@ -29,14 +43,14 @@ WORDS: frozenset[str] = frozenset(
     بین بین‌المللی بینی
     پا پایین پاک پاسخ پدر پرداخت پردازش پرتقال پرتاب پرستار پرسش پرسیدن پزشک
     پشت پنیر پنج پنجم پنجمین پنجره پول پیاده پیاده‌سازی پیام پیدا پذیرش پسر
-    پشت پلاک پل پنبه پوشاک پیش پیشرفت
+    پلاک پل پنبه پوشاک پیش پیشرفت
     تابستان تاریخ تازه تاکید تامین تعداد تخت تخم ترتیب ترس ترمینال تست تشکیل
     تصمیم تصویر تعریف تعطیل تعیین تغییر تغییرات تفاوت تفکر تقریبا تلاش تلویزیون
     تمام تمامی تمرین تن تنفس تنها تنهاست تولید توسعه توصیه توقف تهران تو توپ
     ثابت ثانیه ثبت
     جاده جای جایگاه جدول جدید جدیدترین جز جمله جنگ جنگل جهت چاپ چای چپ چند
     چندین چهار چهارم چهارمین چطور چرا چیست چیزی چون
-    حاصل حال حساب حاضر حرف حفظ حق حقیقت حل حمام حساب حکومت
+    حاصل حال حساب حاضر حرف حفظ حق حقیقت حل حمام حکومت
     خاک خاکستری خانه خارج خاص خط خطا خطاب خشک خصوص خورشید خوب خود خواهد خواندن
     خرید خیابان خیلی
     داد دادگاه دادن دارد دارند دارم داریم داستان دانش دانشجو دانشگاه دانش‌آموز
@@ -63,17 +77,17 @@ WORDS: frozenset[str] = frozenset(
     کوچکترین کیفیت کیلوگرم کوه
     گزارش گذار گذشته گذاشتن گردشگری گرفتن گل گاهی گفت گفتن گفتگو گوشت گوش
     گروه گوناگون
-    لا لازم لب لایه لبه لذت لطفا لغو اما مانند مان ماه ماهی ماشین مال
-    مالی مالیات مانند مثال متن متنی مجموعه محاسبه محصول محیط مختلف مدرسه مدرک
-    مطالعه معلم معنی مغازه مفید مقاله مکان مکالمه مکان مهم مهم‌ترین مناسب منطقه
+    لا لازم لب لایه لبه لذت لطفا لغو مانند مان ماه ماهی ماشین مال
+    مالی مالیات مثال متن متنی مجموعه محاسبه محصول محیط مختلف مدرسه مدرک
+    مطالعه معلم معنی مغازه مفید مقاله مکان مکالمه مهم مهم‌ترین مناسب منطقه
     من ماهیانه موبایل موسیقی موفق مواد مورد مومن می میانه میدان میکرو میوه
     میلیارد میلیون
     نا نان نارنجی نام نامه نانوایی نبود نتایج نتیجه ندانستن نزدیک نرم نسل نشان
     نشستن نصف نظارت نظام نظر نقطه نماد نمونه نمره نمایندگی نه نهم نهمین نو نوین
     نیاز نیم نیمه
-    واکنش واکسن واقعا والدین ورزش وزارت وزیر وقت وجود مواد همه هم همکار همان
+    واکنش واکسن واقعا والدین ورزش وزارت وزیر وقت وجود همه هم همکار همان
     هفت هفتم هفتمین هوا هواپیما هفته هتل هدف هنر هنوز هیچ هیئت
-    یاد یار یازدهم یک یکم یکسان یا یخچال یزد یزدهم یقین
+    یاد یار یازدهم یکم یکسان یا یخچال یزد یزدهم یقین
     """.split()
 )
 

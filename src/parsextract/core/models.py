@@ -148,6 +148,31 @@ class Attempt:
 
 
 @dataclass
+class LexiconReport:
+    """Outcome of the lexicon step for one document.
+
+    `evaluated`: the text was compared with the dictionary (`coverage` = known words / words).
+    `learned` / `already_learned`: a trusted document (Word, Excel, text, Markdown) fed the
+    dictionary. Coverage is lexical validity, NOT accuracy: a wrong word that exists in the
+    dictionary counts as known.
+    """
+
+    action: str  # evaluated | learned | already_learned
+    dictionary_size: int
+    tokens: int = 0
+    known_tokens: int = 0
+    coverage: Optional[float] = None  # 0..1; None when there is nothing to judge
+    reliable: bool = False
+    note: Optional[str] = None
+    new_words: int = 0
+    unknown_sample: list[str] = field(default_factory=list)
+    pages: list[dict[str, Any]] = field(default_factory=list)
+    # Share of all letters that are not Persian (Latin, CJK, Cyrillic, ...). Those words are not part of
+    # `coverage`, so a high value next to a high coverage means "fluent Persian plus foreign noise".
+    foreign_letter_ratio: Optional[float] = None
+
+
+@dataclass
 class DocumentResult:
     info: FileInfo
     document_id: str
@@ -162,6 +187,7 @@ class DocumentResult:
     total_pages: int = 0
     duration_ms: int = 0
     errors: list[dict[str, Any]] = field(default_factory=list)
+    lexicon: Optional[LexiconReport] = None
 
     @property
     def succeeded(self) -> bool:
@@ -180,6 +206,15 @@ class RunSummary:
     pages_failed: int = 0
     api_calls: int = 0
     duration_s: float = 0.0
+    lexicon_docs: int = 0  # documents compared with the dictionary
+    lexicon_tokens: int = 0
+    lexicon_known: int = 0
+    lexicon_words: int = 0  # dictionary size at the end of the run
+
+    @property
+    def lexicon_coverage(self) -> Optional[float]:
+        """Word-weighted coverage over every evaluated document; None when nothing was evaluated."""
+        return self.lexicon_known / self.lexicon_tokens if self.lexicon_tokens else None
 
     @property
     def success_rate(self) -> Optional[float]:

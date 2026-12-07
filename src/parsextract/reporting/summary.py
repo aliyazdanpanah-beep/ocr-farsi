@@ -10,9 +10,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from parsextract.core.models import DocState, DocumentResult, RunSummary
+from parsextract.core.models import DocState, DocumentResult, LexiconReport, RunSummary
 
 LAST_RUN_FILE = "last_run.json"
+FOREIGN_NOTE_THRESHOLD = 0.02  # show the non-Persian share in the terminal from 2% upwards
 
 
 def build_summary(results: Iterable[DocumentResult], duration_s: float) -> RunSummary:
@@ -24,6 +25,13 @@ def build_summary(results: Iterable[DocumentResult], duration_s: float) -> RunSu
             continue
         summary.processable += 1
         summary.api_calls += sum(a.api_calls for a in r.attempts)
+        lex = r.lexicon
+        if lex is not None:
+            summary.lexicon_words = max(summary.lexicon_words, lex.dictionary_size)
+            if lex.action == "evaluated" and lex.tokens:
+                summary.lexicon_docs += 1
+                summary.lexicon_tokens += lex.tokens
+                summary.lexicon_known += lex.known_tokens
         if r.status == DocState.COMPLETED:
             summary.success += 1
             if r.kind is not None:
@@ -47,6 +55,33 @@ def format_rate(summary: RunSummary) -> str:
     return f"{math.floor(rate * 1000) / 10:g}%"
 
 
+def format_percent(known: int, total: int) -> str:
+    """Floors to one decimal and shows 100% only when every word is known."""
+    if total <= 0:
+        return "n/a"
+    if known >= total:
+        return "100%"
+    return f"{math.floor(known / total * 1000) / 10:g}%"
+
+
+def format_lexicon(report: LexiconReport) -> list[str]:
+    """Terminal lines for one document's lexicon result."""
+    if report.action == "learned":
+        return [f"Lexicon: learned {report.new_words:,} new word(s) from this file "
+                f"(dictionary: {report.dictionary_size:,} words)"]
+    if report.action == "already_learned":
+        return [f"Lexicon: this file was already learned (dictionary: {report.dictionary_size:,} words)"]
+    if report.coverage is None:
+        return [f"Lexicon coverage: n/a ({report.note})"]
+    lines = [f"Lexicon coverage: {format_percent(report.known_tokens, report.tokens)} "
+             f"({report.known_tokens:,} of {report.tokens:,} words) | dictionary: {report.dictionary_size:,} words"]
+    if report.foreign_letter_ratio is not None and report.foreign_letter_ratio >= FOREIGN_NOTE_THRESHOLD:
+        lines[0] += f" | non-Persian letters: {report.foreign_letter_ratio * 100:.1f}%"
+    if report.note:
+        lines.append(f"  note: {report.note}")
+    return lines
+
+
 def format_summary(summary: RunSummary, output_dir: Optional[str] = None) -> str:
     bar = "-" * 16
     lines = [
@@ -59,6 +94,11 @@ def format_summary(summary: RunSummary, output_dir: Optional[str] = None) -> str
         f"Pages: {summary.pages_processed} processed, {summary.pages_failed} failed"
         f" | API calls: {summary.api_calls} | Duration: {summary.duration_s:.2f}s",
     ]
+    if summary.lexicon_docs:
+        lines.append(
+            f"Lexicon coverage: {format_percent(summary.lexicon_known, summary.lexicon_tokens)} over "
+            f"{summary.lexicon_docs} document(s) | dictionary: {summary.lexicon_words:,} words"
+        )
     if output_dir:
         lines.append(f"Output: {output_dir}")
     lines.append("-" * (len(lines[0])))
@@ -72,6 +112,7 @@ def _doc_brief(r: DocumentResult) -> dict[str, Any]:
     return {
         "path": r.info.relative_path,
         "status": r.status.value,
+        "lexicon_coverage": r.lexicon.coverage if r.lexicon is not None and r.lexicon.action == "evaluated" else None,
         "method": r.method,
         "provider": r.provider,
         "reason": reason,
@@ -95,6 +136,11 @@ def save_last_run(logs_dir: Path, summary: RunSummary, results: Iterable[Documen
             "api_calls": summary.api_calls,
             "duration_s": summary.duration_s,
             "success_rate": summary.success_rate,
+            "lexicon_docs": summary.lexicon_docs,
+            "lexicon_tokens": summary.lexicon_tokens,
+            "lexicon_known": summary.lexicon_known,
+            "lexicon_words": summary.lexicon_words,
+            "lexicon_coverage": summary.lexicon_coverage,
         },
         "documents": [_doc_brief(r) for r in results],
     }
@@ -129,4 +175,8 @@ def summary_from_dict(data: dict[str, Any]) -> RunSummary:
         pages_failed=s.get("pages_failed", 0),
         api_calls=s.get("api_calls", 0),
         duration_s=s.get("duration_s", 0.0),
+        lexicon_docs=s.get("lexicon_docs", 0),
+        lexicon_tokens=s.get("lexicon_tokens", 0),
+        lexicon_known=s.get("lexicon_known", 0),
+        lexicon_words=s.get("lexicon_words", 0),
     )

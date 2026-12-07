@@ -63,6 +63,22 @@ class NormalizeConfig:
     spacing: str = "rules"  # off | rules | segment
 
 
+LEXICON_LEARN_FORMATS = ("pdf", "docx", "xlsx", "txt", "md", "csv")
+
+
+@dataclass
+class LexiconConfig:
+    """Learned Persian dictionary used to report how much of an extraction is real vocabulary."""
+
+    enabled: bool = True
+    path: str = "lexicon/lexicon.sqlite"
+    # Only text that was read natively from these formats feeds the dictionary. OCR and AI output
+    # is never learned (images are not accepted here), so recognition errors cannot enter it.
+    learn_from: list[str] = field(default_factory=lambda: ["docx", "xlsx", "txt", "md"])
+    min_count: int = 2  # a word is trusted after this many occurrences (keeps typos out)
+    min_words: int = 2000  # below this dictionary size the percentage is marked unreliable
+
+
 @dataclass
 class LoggingConfig:
     level: str = "INFO"
@@ -76,6 +92,7 @@ class Config:
     ai: AIConfig = field(default_factory=AIConfig)
     validation: ValidationConfig = field(default_factory=ValidationConfig)
     normalize: NormalizeConfig = field(default_factory=NormalizeConfig)
+    lexicon: LexiconConfig = field(default_factory=LexiconConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     api_keys: dict[str, str] = field(default_factory=dict, repr=False)
     model_names: dict[str, str] = field(default_factory=dict)
@@ -98,11 +115,15 @@ class Config:
         return self._resolve(self.paths.logs_dir)
 
     @property
+    def lexicon_path(self) -> Path:
+        return self._resolve(self.lexicon.path)
+
+    @property
     def secrets(self) -> list[str]:
         return [v for v in self.api_keys.values() if v]
 
 
-_SECTIONS = ("paths", "extraction", "ocr", "ai", "validation", "normalize", "logging")
+_SECTIONS = ("paths", "extraction", "ocr", "ai", "validation", "normalize", "lexicon", "logging")
 
 SPACING_MODES = ("off", "rules", "segment")
 
@@ -289,3 +310,17 @@ def _validate(config: Config) -> None:
         raise ConfigError(
             "normalize.spacing must be one of " + ", ".join(SPACING_MODES)
         )
+    lex = config.lexicon
+    if lex.min_count < 1:
+        raise ConfigError(f"lexicon.min_count must be at least 1, got {lex.min_count!r}")
+    if lex.min_words < 0:
+        raise ConfigError(f"lexicon.min_words must not be negative, got {lex.min_words!r}")
+    lex.learn_from = [f.strip().lower() for f in lex.learn_from]
+    bad = [f for f in lex.learn_from if f not in LEXICON_LEARN_FORMATS]
+    if bad:
+        raise ConfigError(
+            f"lexicon.learn_from has unsupported format(s): {', '.join(bad)} "
+            f"(allowed: {', '.join(LEXICON_LEARN_FORMATS)}; images are never learned)"
+        )
+    if not lex.path.strip():
+        raise ConfigError("lexicon.path must not be empty")

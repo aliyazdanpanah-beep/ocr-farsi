@@ -11,6 +11,7 @@ from parsextract.core.config import Config
 from parsextract.core.exceptions import ConfigError
 from parsextract.core.models import DocState, DocumentResult, RunSummary
 from parsextract.extractors import default_extractors
+from parsextract.lexicon import LexiconService
 from parsextract.ocr.providers import OCR_REGISTRY, build_ocr_providers
 from parsextract.output.json_writer import JsonWriter
 from parsextract.pipeline.orchestrator import Orchestrator
@@ -61,7 +62,15 @@ def run_process(
     processable = [i for i in infos if i.is_processable]
     reporter.scan_done(len(processable), unsupported)
 
-    orchestrator = Orchestrator(config, registry, QualityValidator(config.validation, config.extraction.languages), reporter)
+    lexicon = LexiconService.from_config(config, reporter)
+    if lexicon is not None:
+        # Trusted documents (Word/Excel/text/Markdown) go first so the dictionary they build is
+        # already available when scans and PDFs of the same run are measured. The sort is stable.
+        processable.sort(key=lambda i: 0 if lexicon.is_learnable(i) else 1)
+
+    orchestrator = Orchestrator(
+        config, registry, QualityValidator(config.validation, config.extraction.languages), reporter, lexicon
+    )
     writer = JsonWriter(config.output_path, processable)
 
     results: list[DocumentResult] = [orchestrator.unsupported_result(i) for i in unsupported]

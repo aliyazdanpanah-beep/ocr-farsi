@@ -45,6 +45,15 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §12. `confidence` is `null` un
 `text_raw` keeps the page text before spacing normalisation; `internal_quality_score` is a
 heuristic, **not** accuracy.
 
+## Lexicon coverage
+
+Words from natively read Word, Excel, text and Markdown files are learned automatically into `lexicon/lexicon.sqlite`
+(each file once, by SHA-256). Every other completed document (scanned PDF, image, AI output) gets a coverage figure:
+the share of its Persian words that the dictionary knows, plus the share of non-Persian letters. It is reported in the
+terminal and in the JSON (`lexicon` block) and **never changes the text or decides acceptance**; nothing is auto-corrected.
+It measures lexical validity, not accuracy, and is flagged unreliable until the dictionary is large (`[lexicon] min_words`).
+Disable with `--no-lexicon`. See [docs/lexicon-coverage.md](docs/lexicon-coverage.md).
+
 ## Tests
 
 ```bash

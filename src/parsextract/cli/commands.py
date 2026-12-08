@@ -9,10 +9,13 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from parsextract import __version__
+from parsextract.ai.doctor import run_doctor
 from parsextract.app import run_process, validate_ai_setup, validate_provider_names
 from parsextract.cli import output
+from parsextract.core.ai_endpoints import validate_ai_endpoints
 from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
+from parsextract.core.security import redact
 from parsextract.reporting.logger import ConsoleReporter
 from parsextract.reporting.summary import load_last_run, summary_from_dict
 
@@ -114,6 +117,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Persian spacing normalisation: off (legacy), rules (default) or segment (opt-in dictionary)",
     )
 
+    p_doc = sub.add_parser("doctor", help="check the AI endpoints in .env with one tiny test image (no document data is sent)")
+    p_doc.add_argument("--config", type=Path, help="path to a TOML config file")
+
     p_rep = sub.add_parser("report", help="show the summary of the last run")
     p_rep.add_argument("--config", type=Path)
     p_rep.add_argument("--logs-dir")
@@ -204,6 +210,30 @@ def cmd_process(args: argparse.Namespace) -> int:
     return EXIT_FAILED_DOCS if summary.failed else EXIT_OK
 
 
+def cmd_doctor(args: argparse.Namespace) -> int:
+    try:
+        config = load_config(Path.cwd(), args.config)
+        validate_ai_endpoints(config.ai_endpoints, config.legacy_ai_variables)
+    except ConfigError as exc:
+        output.error(str(exc))
+        return EXIT_USAGE
+    if not config.ai_endpoints:
+        output.error("no AI endpoint is configured (set AI_1_BASE_URL, AI_1_API_KEY and AI_1_MODEL in .env)")
+        return EXIT_USAGE
+    output.echo(f"Checking {len(config.ai_endpoints)} AI endpoint(s) with a small synthetic test image (no document data is sent)...")
+    try:
+        checks = run_doctor(config)
+    except ImportError:
+        output.error("Pillow is required for this check: pip install 'parsextract[ai]'")
+        return EXIT_USAGE
+    tags = {"ok": "[OK]  ", "warn": "[WARN]", "fail": "[FAIL]"}
+    for c in checks:
+        message = redact(c.message, config.secrets)
+        output.echo(f"{tags[c.level]} {c.name}  {c.host}  {c.model}  ({c.duration_ms} ms)\n         {message}")
+    output.echo("This checks connectivity, key and image input only; Persian quality is not measured.")
+    return EXIT_FAILED_DOCS if any(c.level == "fail" for c in checks) else EXIT_OK
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     try:
         config = load_config(Path.cwd(), args.config, {"paths": {"logs_dir": args.logs_dir}} if args.logs_dir else None)
@@ -225,7 +255,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except (AttributeError, ValueError):
             pass
     args = build_parser().parse_args(argv)
-    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report}
+    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report, "doctor": cmd_doctor}
     return handlers[args.command](args)
 
 

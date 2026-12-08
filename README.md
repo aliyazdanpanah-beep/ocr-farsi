@@ -34,10 +34,30 @@ keeps the previous behaviour. Every page preserves its pre-normalisation text in
 ## Privacy
 
 AI fallback is **off by default**. With `--ai` (or `ai.enabled = true`) pages that local
-extraction cannot read are sent to the configured providers (`ai.providers`; default `groq` and
-`nemotron` via OpenRouter, `openai` and `gemini` are also supported). Every send is logged
-(without content). API keys and AI model names live only in `.env` / environment variables;
+extraction cannot read are sent to the AI endpoints you declared in `.env`. Every send is logged
+(without content). Endpoints (URL, API key, model) live only in `.env` / environment variables;
 keys are redacted from logs.
+
+### AI endpoints
+
+The code knows no AI company or model. Each numbered slot in `.env` is one model, and the slot
+number is the fallback order (if a model fails or its output is rejected, the next one is tried):
+
+```
+AI_1_BASE_URL=https://api.groq.com/openai/v1
+AI_1_API_KEY=...
+AI_1_MODEL=<a vision-capable model of that service>
+
+AI_2_BASE_URL=https://openrouter.ai/api/v1
+AI_2_API_KEY=...
+AI_2_MODEL=...
+```
+
+Any service with an OpenAI-compatible chat API works (OpenAI, Groq, OpenRouter, Together, Ollama,
+vLLM, ...); a local server on `localhost` needs no key. `AI_<n>_STYLE=gemini` selects Google's
+native API, `AI_<n>_NAME` sets a label for logs. The model must accept images. Run
+`parsextract doctor` to check every slot with one tiny synthetic image before a real run. Details,
+safety rules and migration from the old `GROQ_API_KEY`-style variables: [docs/ai-endpoints.md](docs/ai-endpoints.md).
 
 ## Output (schema 1.1)
 
@@ -61,13 +81,13 @@ pip install -e ".[dev]"
 pytest
 ```
 
-All AI providers are tested with mocks; no network or API key is needed.
+All AI endpoint styles are tested with mocks; no network or API key is needed.
 
 ## Known limitations
 
-- Persian PDFs whose text layer is stored in visual order may extract reversed; validation does not detect this yet.
+- Persian PDFs whose text layer is stored in visual order: reversed words are detected and rejected, but a reversed word *order* is not.
 - Real Persian OCR quality is unmeasured until the benchmark dataset (`benchmarks/`) exists.
-- No parallel processing, resume, or license file yet (open decisions in the architecture doc).
+- No parallel processing or resume yet (open decisions in the architecture doc).
 
 ## Installing Tesseract (for local OCR)
 

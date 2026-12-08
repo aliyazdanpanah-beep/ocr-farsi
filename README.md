@@ -168,3 +168,4 @@ In the summary, a scanned file should show `OCR: 1`.
 | OCR is skipped and the document goes to the next stage | Run `parsextract process -v` to see the reason for each stage. |
 
 ---
+

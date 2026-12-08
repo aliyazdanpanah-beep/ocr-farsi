@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from parsextract import __version__
-from parsextract.app import run_process, validate_provider_names
+from parsextract.app import run_process, validate_ai_setup, validate_provider_names
 from parsextract.cli import output
 from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
@@ -24,7 +24,7 @@ _GITIGNORE_LINES = [".env", "output/*", "logs/*", "lexicon/*"]
 
 _CONFIG_TEMPLATE = """\
 # ParsExtract configuration. Priority: CLI > this file > environment/.env > defaults.
-# API keys and AI model names are never read from this file; use .env.
+# AI endpoints (URL, API key, model) are never read from this file; declare them in .env (AI_1_*, AI_2_*, ...).
 
 [paths]
 data_dir = "data"
@@ -43,9 +43,10 @@ dpi = 300
 
 [ai]
 enabled = false      # documents are only sent to external services when this is true
-providers = ["groq", "nemotron"]
 max_pages = 20
-# model names come only from .env (GROQ_MODEL, NEMOTRON_MODEL, ...)
+temperature = 0.0    # transcription should be deterministic
+max_tokens = 4096    # per page; a reply cut at this limit is rejected
+# Which models are used, and in which order, is decided by the AI_<n>_* slots in .env.
 
 [validation]
 min_chars = 20
@@ -70,14 +71,18 @@ level = "INFO"
 """
 
 _ENV_TEMPLATE = (
-    "GROQ_API_KEY=\n"
-    "OPENROUTER_API_KEY=\n"
-    "OPENAI_API_KEY=\n"
-    "GEMINI_API_KEY=\n"
-    "GROQ_MODEL=\n"
-    "NEMOTRON_MODEL=\n"
-    "OPENAI_MODEL=\n"
-    "GEMINI_MODEL=\n"
+    "# AI fallback (used only with --ai). Each numbered slot is one model; the order is the fallback order.\n"
+    "# Any service with an OpenAI-compatible chat API works: OpenAI, Groq, OpenRouter, Together, Ollama, vLLM, ...\n"
+    "# The model must accept images. A local server (localhost) needs no API key.\n"
+    "AI_1_BASE_URL=\n"
+    "AI_1_API_KEY=\n"
+    "AI_1_MODEL=\n"
+    "# AI_1_STYLE=openai    # openai (default) | gemini\n"
+    "# AI_1_NAME=my-label   # optional label shown in logs (default: ai1)\n"
+    "\n"
+    "AI_2_BASE_URL=\n"
+    "AI_2_API_KEY=\n"
+    "AI_2_MODEL=\n"
 )
 
 
@@ -172,6 +177,7 @@ def cmd_process(args: argparse.Namespace) -> int:
     try:
         config = load_config(Path.cwd(), args.config, _overrides(args))
         validate_provider_names(config)
+        validate_ai_setup(config)
     except ConfigError as exc:
         output.error(str(exc))
         return EXIT_USAGE
@@ -186,9 +192,9 @@ def cmd_process(args: argparse.Namespace) -> int:
         log_path=log_path, verbose=args.verbose, level=config.logging.level, secrets=config.secrets
     )
     if config.ai.enabled:
+        targets = ", ".join(f"{e.name} ({e.host}, {e.model})" for e in config.ai_endpoints) or "no endpoint configured"
         reporter.warning(
-            "AI fallback is ENABLED: pages that local extraction cannot read may be sent to: "
-            + ", ".join(config.ai.providers),
+            "AI fallback is ENABLED: pages that local extraction cannot read may be sent to: " + targets,
             event="ai_enabled",
         )
     try:

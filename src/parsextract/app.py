@@ -6,7 +6,8 @@ import time
 from typing import Optional
 
 from parsextract import __version__
-from parsextract.ai.providers import AI_REGISTRY, build_ai_providers
+from parsextract.ai.providers import build_ai_providers
+from parsextract.core.ai_endpoints import validate_ai_endpoints
 from parsextract.core.config import Config
 from parsextract.core.exceptions import ConfigError
 from parsextract.core.models import DocState, DocumentResult, RunSummary
@@ -24,16 +25,18 @@ from parsextract.validation.quality import QualityValidator
 
 
 def validate_provider_names(config: Config) -> None:
-    """Fail fast on a misspelt provider name (e.g. "tessract") instead of skipping that stage."""
-    for option, names, known in (
-        ("ocr.providers", config.ocr.providers, OCR_REGISTRY),
-        ("ai.providers", config.ai.providers, AI_REGISTRY),
-    ):
-        unknown = [n for n in names if n not in known]
-        if unknown:
-            raise ConfigError(
-                f"unknown provider(s) in {option}: {', '.join(unknown)} (available: {', '.join(sorted(known))})"
-            )
+    """Fail fast on a misspelt OCR provider name (e.g. "tessract") instead of skipping that stage."""
+    unknown = [n for n in config.ocr.providers if n not in OCR_REGISTRY]
+    if unknown:
+        raise ConfigError(
+            f"unknown provider(s) in ocr.providers: {', '.join(unknown)} (available: {', '.join(sorted(OCR_REGISTRY))})"
+        )
+
+
+def validate_ai_setup(config: Config) -> None:
+    """When AI is enabled, every AI_<n>_* slot must be complete and safe (see core/ai_endpoints.py)."""
+    if config.ai.enabled:
+        validate_ai_endpoints(config.ai_endpoints, config.legacy_ai_variables)
 
 
 def default_registry(config: Config) -> Registry:

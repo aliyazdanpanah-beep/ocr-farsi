@@ -14,9 +14,10 @@ import urllib.error
 import urllib.request
 from typing import Any, Optional
 
-from parsextract.core.exceptions import ExtractionError
+from parsextract.core.ai_endpoints import AIEndpoint
+from parsextract.core.exceptions import ExtractionError, SecurityError
 from parsextract.core.models import ExtractionContext, ExtractionResult, FileInfo, PageContent
-from parsextract.core.security import redact
+from parsextract.core.security import redact, validate_endpoint_url
 from parsextract.extractors.image import load_page_images
 
 PROMPT = """
@@ -73,19 +74,45 @@ class HTTPFailure(Exception):
         self.body = body
 
 
-class BaseAIProvider:
-    name = ""
-    api_key_name = ""
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect on an API call means the base URL is wrong; following it could also resend the key."""
 
-    def __init__(self, api_key: Optional[str], model: str, max_retries: int = 2, backoff: float = 1.0) -> None:
-        self._api_key = api_key or ""
-        self.model = model
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+class BaseAIProvider:
+    """One configured AI endpoint (see core/ai_endpoints.py) speaking one API style.
+
+    Company and model names never appear in code: the URL, key and model come from the endpoint,
+    the request/response shape from the subclass for its `style`.
+    """
+
+    style = ""
+
+    def __init__(
+        self,
+        endpoint: AIEndpoint,
+        max_retries: int = 2,
+        backoff: float = 1.0,
+        temperature: Optional[float] = 0.0,
+        max_tokens: Optional[int] = 4096,
+    ) -> None:
+        self.endpoint = endpoint
+        self.name = endpoint.name
+        self.model = endpoint.model
+        self._api_key = endpoint.api_key
         self.max_retries = max_retries
         self.backoff = backoff
+        self.temperature = temperature
+        self.max_tokens = max_tokens
 
     # -- interface --------------------------------------------------------------------
     def is_configured(self) -> bool:
-        return bool(self._api_key and self.model)
+        return self.endpoint.is_complete()
 
     def extract(self, info: FileInfo, ctx: ExtractionContext) -> ExtractionResult:
         if not self.is_configured():
@@ -115,7 +142,7 @@ class BaseAIProvider:
         return ExtractionResult(
             pages=pages,
             method="ai",
-            provider=f"{self.name}/{self.model}",
+            provider=f"{self.endpoint.host}/{self.model}",
             api_calls=calls,
             duration_ms=int((time.monotonic() - started) * 1000),
         )
@@ -156,10 +183,14 @@ class BaseAIProvider:
                 raise ExtractionError(f"{self.name}_network", f"{self.name}: {type(exc).__name__}") from None
 
     def _post_json(self, url: str, headers: dict[str, str], payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+        try:
+            validate_endpoint_url(url)  # urllib would also open file:// and ftp:// URLs
+        except SecurityError as exc:
+            raise ExtractionError(f"{self.name}_bad_url", f"{self.name}: {exc}") from None
         body = json.dumps(payload).encode("utf-8")
         request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", **headers}, method="POST")
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https endpoints
+            with _OPENER.open(request, timeout=timeout) as response:  # noqa: S310 - scheme validated above
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             raise HTTPFailure(exc.code, exc.read().decode("utf-8", "replace")) from None

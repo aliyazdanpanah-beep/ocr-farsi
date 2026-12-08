@@ -10,6 +10,7 @@ from helpers import (
     EN_SENTENCE, FA_LONG, FA_SENTENCE, make_docx, make_image, make_scanned_pdf, make_text_pdf, make_xlsx,
 )
 from parsextract.app import run_process
+from parsextract.core.ai_endpoints import AIEndpoint
 from parsextract.core.models import DocState
 from parsextract.extractors import default_extractors
 from parsextract.output.schemas import validate_output_dict
@@ -21,7 +22,6 @@ SECRET = "sk-integration-secret-0123456789"
 
 def registry(config, ocr=None, ai=None):
     config.ocr.providers = ["fake-ocr"] if ocr else []
-    config.ai.providers = ["fake-ai"] if ai else []
     return Registry(default_extractors(), {"fake-ocr": ocr} if ocr else {}, {"fake-ai": ai} if ai else {})
 
 
@@ -145,11 +145,11 @@ def test_run_report_is_persisted(project, config):
 
 
 def test_api_key_never_appears_in_logs_outputs_or_terminal(project, config, capsys):
-    config.api_keys = {"openai": SECRET}
+    config.ai_endpoints = [AIEndpoint(1, "ai1", "https://api.example.com/v1", SECRET, "m")]
     config.ai.enabled = True
     make_scanned_pdf(project / "data" / "s.pdf")
     make_text_pdf(project / "data" / "ok.pdf", [FA_LONG])
-    leaky = FakeAI(error=raising("openai_http_400", f"bad request, key={SECRET} rejected"))
+    leaky = FakeAI(error=raising("ai1_http_400", f"bad request, key={SECRET} rejected"))
     log = config.logs_path / "run.jsonl"
     reporter = ConsoleReporter(log_path=log, verbose=True, level="DEBUG", secrets=config.secrets)
     run_process(config, reporter, registry(config, ocr=FakeOCR(""), ai=leaky))

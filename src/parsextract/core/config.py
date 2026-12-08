@@ -1,7 +1,7 @@
 """Configuration loading.
 
 Priority (high -> low): CLI overrides > config file (TOML) > environment/.env > defaults.
-API keys and AI model names come only from the environment / .env, never from the TOML file.
+AI endpoints (URL, API key, model) come only from the environment / .env (AI_<n>_*), never from the TOML file.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
+from parsextract.core.ai_endpoints import AIEndpoint, legacy_ai_variables, parse_ai_endpoints
 from parsextract.core.exceptions import ConfigError
 
 
@@ -41,8 +42,9 @@ class OCRConfig:
 @dataclass
 class AIConfig:
     enabled: bool = False
-    providers: list[str] = field(default_factory=lambda: ["groq", "nemotron"])
     max_pages: int = 20
+    temperature: float = 0.0  # transcription should be deterministic
+    max_tokens: int = 4096  # per page; a reply that hits this limit is rejected, not accepted truncated
     max_retries: int = 2
     retry_backoff_seconds: float = 1.0
     ai_only: bool = False  # when True, skip native/OCR and use AI providers only
@@ -94,8 +96,8 @@ class Config:
     normalize: NormalizeConfig = field(default_factory=NormalizeConfig)
     lexicon: LexiconConfig = field(default_factory=LexiconConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
-    api_keys: dict[str, str] = field(default_factory=dict, repr=False)
-    model_names: dict[str, str] = field(default_factory=dict)
+    ai_endpoints: list[AIEndpoint] = field(default_factory=list)  # from .env, in fallback order
+    legacy_ai_variables: list[str] = field(default_factory=list)  # old GROQ_API_KEY-style names still set
     base_dir: Path = field(default_factory=Path.cwd)
 
     def _resolve(self, p: str) -> Path:
@@ -120,7 +122,7 @@ class Config:
 
     @property
     def secrets(self) -> list[str]:
-        return [v for v in self.api_keys.values() if v]
+        return [e.api_key for e in self.ai_endpoints if e.api_key]
 
 
 _SECTIONS = ("paths", "extraction", "ocr", "ai", "validation", "normalize", "lexicon", "logging")
@@ -137,18 +139,12 @@ _ENV_MAP: dict[str, tuple[str, str, type]] = {
     "PARSEXTRACT_SPACING": ("normalize", "spacing", str),
 }
 
-_KEY_ENV = {
-    "groq": "GROQ_API_KEY",
-    "nemotron": "OPENROUTER_API_KEY",
-    "openai": "OPENAI_API_KEY",
-    "gemini": "GEMINI_API_KEY",
-}
-
-_MODEL_ENV = {
-    "groq": "GROQ_MODEL",
-    "nemotron": "NEMOTRON_MODEL",
-    "openai": "OPENAI_MODEL",
-    "gemini": "GEMINI_MODEL",
+_REMOVED_OPTIONS = {
+    ("ai", "providers"): (
+        "option 'ai.providers' was removed: declare AI models as numbered endpoints in .env "
+        "(AI_1_BASE_URL, AI_1_API_KEY, AI_1_MODEL, then AI_2_* ...); their order is the fallback order "
+        "(see docs/ai-endpoints.md)"
+    ),
 }
 
 
@@ -200,7 +196,7 @@ def _apply_section(section_obj: Any, values: Mapping[str, Any], name: str, origi
     valid = {f.name: f for f in fields(section_obj)}
     for key, value in values.items():
         if key not in valid:
-            raise ConfigError(f"unknown option '{name}.{key}' in {origin}")
+            raise ConfigError(_REMOVED_OPTIONS.get((name, key)) or f"unknown option '{name}.{key}' in {origin}")
         current = getattr(section_obj, key)
         try:
             if isinstance(current, bool):
@@ -252,12 +248,8 @@ def load_config(
         if env.get(var):
             env_values.setdefault(section, {})[key] = env[var]
     _apply_mapping(config, env_values, "environment")
-    for provider, var in _KEY_ENV.items():
-        if env.get(var):
-            config.api_keys[provider] = env[var]
-    for provider, var in _MODEL_ENV.items():
-        if env.get(var):
-            config.model_names[provider] = env[var]
+    config.ai_endpoints = parse_ai_endpoints(env)
+    config.legacy_ai_variables = legacy_ai_variables(env)
 
     # 2) config file
     file_path = Path(config_file) if config_file else base / "config" / "parsextract.toml"
@@ -293,6 +285,7 @@ def _validate(config: Config) -> None:
         "extraction.timeout_seconds": config.extraction.timeout_seconds,
         "ocr.dpi": config.ocr.dpi,
         "ai.max_pages": config.ai.max_pages,  # 0 would switch AI off silently; use ai.enabled instead
+        "ai.max_tokens": config.ai.max_tokens,
     }
     for name, number in positive.items():
         if number <= 0:
@@ -306,6 +299,8 @@ def _validate(config: Config) -> None:
     for name, number in non_negative.items():
         if number < 0:
             raise ConfigError(f"{name} must not be negative, got {number!r}")
+    if not 0.0 <= config.ai.temperature <= 2.0:
+        raise ConfigError(f"ai.temperature must be between 0 and 2, got {config.ai.temperature!r}")
     if config.normalize.spacing not in SPACING_MODES:
         raise ConfigError(
             "normalize.spacing must be one of " + ", ".join(SPACING_MODES)

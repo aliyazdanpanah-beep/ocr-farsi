@@ -6,6 +6,7 @@ import pytest
 
 from conftest import FakeAI, FakeOCR, raising
 from helpers import FA_LONG, make_scanned_pdf, make_text_pdf
+from parsextract.core.ai_endpoints import AIEndpoint
 from parsextract.core.config import Config
 from parsextract.core.models import AttemptStatus, DocState, ExtractionResult, PageContent, StageKind
 from parsextract.extractors import default_extractors
@@ -18,7 +19,6 @@ from parsextract.validation.quality import QualityValidator
 def build(config: Config, ocr=None, ai=None, enable_ai=False):
     config.ai.enabled = enable_ai
     config.ocr.providers = ["fake-ocr"] if ocr else []
-    config.ai.providers = ["fake-ai"] if ai else []
     registry = Registry(
         extractors=default_extractors(),
         ocr_providers={"fake-ocr": ocr} if ocr else {},
@@ -102,7 +102,7 @@ def test_ai_without_key_is_skipped(project, config, info_for):
     orch, _ = build(config, ocr=FakeOCR(""), ai=ai, enable_ai=True)
     result = orch.process_document(info_for(make_scanned_pdf(project / "data" / "s.pdf")))
     assert ai.calls == 0
-    assert any("API key" in (a.reason or "") for a in result.attempts)
+    assert any("incomplete" in (a.reason or "") for a in result.attempts)
 
 
 def test_external_send_is_reported_when_ai_runs(project, config, info_for):
@@ -198,7 +198,7 @@ def test_process_document_never_raises(project, config, info_for, monkeypatch):
 
 
 def test_secrets_are_redacted_from_error_messages(project, config, info_for):
-    config.api_keys["openai"] = "sk-supersecretvalue12345"
+    config.ai_endpoints = [AIEndpoint(1, "ai1", "https://api.example.com/v1", "sk-supersecretvalue12345", "m")]
     ocr = FakeOCR(error=raising("ocr_failed", "request used key sk-supersecretvalue12345"))
     orch, _ = build(config, ocr=ocr)
     result = orch.process_document(info_for(make_scanned_pdf(project / "data" / "s.pdf")))
@@ -211,7 +211,6 @@ def test_build_chain_ai_only_skips_native_and_ocr(project, config, info_for):
     """With ai_only=True, build_chain must return only AI stages, no native or OCR."""
     config.ai.ai_only = True
     config.ai.enabled = True
-    config.ai.providers = ["fake-ai"]
     ai = FakeAI("متن از هوش مصنوعی")
     registry = Registry(
         extractors=default_extractors(),
@@ -235,7 +234,6 @@ def test_build_chain_ai_only_for_image_skips_ocr(project, config, info_for):
 
     config.ai.ai_only = True
     config.ai.enabled = True
-    config.ai.providers = ["fake-ai"]
     ai = FakeAI("متن از تصویر")
     registry = Registry(
         extractors=default_extractors(),
@@ -277,7 +275,6 @@ def test_build_chain_ai_only_with_disabled_ai_still_skips_native_ocr(project, co
     """Even if AI is disabled, ai_only=True must not add native/OCR stages."""
     config.ai.ai_only = True
     config.ai.enabled = False
-    config.ai.providers = ["fake-ai"]
     registry = Registry(
         extractors=default_extractors(),
         ocr_providers={},

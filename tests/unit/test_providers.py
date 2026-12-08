@@ -1,5 +1,6 @@
 """AI endpoints (API styles) and the Tesseract adapter, with all network/engine access mocked."""
 
+import copy
 import json
 from pathlib import Path
 
@@ -44,7 +45,7 @@ class Recorder:
         self.requests = []
 
     def __call__(self, url, headers, payload, timeout):
-        self.requests.append((url, headers, payload, timeout))
+        self.requests.append((url, headers, copy.deepcopy(payload), timeout))  # the provider may edit it later
         reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
         if isinstance(reply, Exception):
             raise reply
@@ -144,6 +145,101 @@ class TestGeminiStyle:
     def test_blocked_prompt_is_a_clean_error(self, image_info, ctx, monkeypatch):
         provider = GeminiProvider(endpoint(style="gemini", name="g"))
         monkeypatch.setattr(provider, "_post_json", Recorder({"promptFeedback": {"blockReason": "SAFETY"}}))
+        with pytest.raises(ExtractionError) as exc:
+            provider.extract(image_info, ctx)
+        assert exc.value.code == "g_empty_response" and "SAFETY" in exc.value.message
+
+
+class TestOpenAITolerance:
+    """Servers differ in small ways; the provider adapts instead of assuming one vendor."""
+
+    def make(self, monkeypatch, *replies, **kwargs):
+        monkeypatch.setattr("parsextract.ai.base.time.sleep", lambda s: None)
+        provider = openai_provider(max_retries=0, backoff=0.0, **kwargs)
+        rec = Recorder(*replies)
+        monkeypatch.setattr(provider, "_post_json", rec)
+        return provider, rec
+
+    def test_content_as_a_list_of_parts(self, image_info, ctx, monkeypatch):
+        reply = {"choices": [{"message": {"content": [{"type": "text", "text": "الف "}, {"type": "text", "text": "ب"}]}}]}
+        provider, _ = self.make(monkeypatch, reply)
+        assert provider.extract(image_info, ctx).pages[0].text == "الف ب"
+
+    def test_null_content_is_an_empty_page_not_a_crash(self, image_info, ctx, monkeypatch):
+        provider, _ = self.make(monkeypatch, {"choices": [{"message": {"content": None, "reasoning_content": "thinking"}}]})
+        assert provider.extract(image_info, ctx).pages[0].text == ""
+
+    def test_error_object_with_http_200(self, image_info, ctx, monkeypatch):
+        provider, _ = self.make(monkeypatch, {"error": {"message": f"quota exceeded for {KEY}"}}, name="x")
+        with pytest.raises(ExtractionError) as exc:
+            provider.extract(image_info, ctx)
+        assert exc.value.code == "x_api_error" and "quota exceeded" in exc.value.message and KEY not in exc.value.message
+
+    def test_unknown_structure_lists_keys_not_values(self, image_info, ctx, monkeypatch):
+        provider, _ = self.make(monkeypatch, {"result": "secret-looking-value", "other": 1})
+        with pytest.raises(ExtractionError) as exc:
+            provider.extract(image_info, ctx)
+        assert "other" in exc.value.message and "secret-looking-value" not in exc.value.message
+
+    def test_reply_cut_at_the_token_limit_is_rejected(self, image_info, ctx, monkeypatch):
+        provider, _ = self.make(monkeypatch, {"choices": [{"message": {"content": "نیمه"}, "finish_reason": "length"}]}, name="m1")
+        with pytest.raises(ExtractionError) as exc:
+            provider.extract(image_info, ctx)
+        assert exc.value.code == "m1_truncated" and "ai.max_tokens" in exc.value.message
+
+    def test_temperature_rejected_by_the_model_is_dropped_and_remembered(self, project, info_for, ctx, monkeypatch):
+        info = info_for(make_scanned_pdf(project / "data" / "t.pdf", pages=2))
+        provider, rec = self.make(
+            monkeypatch,
+            HTTPFailure(400, "Unsupported value: 'temperature' does not support 0 with this model"),
+            openai_reply("one"), openai_reply("two"),
+        )
+        result = provider.extract(info, ctx)
+        assert [p.text for p in result.pages] == ["one", "two"]
+        assert "temperature" in rec.requests[0][2] and "temperature" not in rec.requests[1][2]
+        assert "temperature" not in rec.requests[2][2]  # not asked again for the next page
+
+    def test_max_tokens_is_renamed_when_the_server_wants_max_completion_tokens(self, image_info, ctx, monkeypatch):
+        provider, rec = self.make(
+            monkeypatch,
+            HTTPFailure(400, "Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens' instead."),
+            openai_reply("ok"),
+        )
+        provider.extract(image_info, ctx)
+        first, second = rec.requests[0][2], rec.requests[1][2]
+        assert first["max_tokens"] == 4096 and "max_completion_tokens" not in first
+        assert second["max_completion_tokens"] == 4096 and "max_tokens" not in second
+
+    def test_unrelated_400_is_not_retried_and_hints_at_image_support(self, image_info, ctx, monkeypatch):
+        provider, rec = self.make(monkeypatch, HTTPFailure(400, "this model does not support image input"))
+        with pytest.raises(ExtractionError) as exc:
+            provider.extract(image_info, ctx)
+        assert len(rec.requests) == 1 and "AI_1_MODEL" in exc.value.message and "accept images" in exc.value.message
+
+    @pytest.mark.parametrize(
+        ("status", "needle"),
+        [(401, "AI_1_API_KEY"), (403, "AI_1_API_KEY"), (404, "AI_1_BASE_URL"), (301, "redirected")],
+    )
+    def test_http_errors_name_the_variable_to_check(self, image_info, ctx, monkeypatch, status, needle):
+        provider, _ = self.make(monkeypatch, HTTPFailure(status, ""))
+        with pytest.raises(ExtractionError) as exc:
+            provider.extract(image_info, ctx)
+        assert needle in exc.value.message and "api.example.com" in exc.value.message and KEY not in exc.value.message
+
+    def test_redirects_are_not_followed(self):
+        from parsextract.ai.base import _NoRedirect
+
+        assert _NoRedirect().redirect_request(None, None, 301, "Moved", {}, "https://elsewhere.example.com") is None
+
+
+class TestGeminiGuards:
+    def test_truncated_and_blocked_candidates(self, image_info, ctx, monkeypatch):
+        provider = GeminiProvider(endpoint(style="gemini", name="g"))
+        monkeypatch.setattr(provider, "_post_json", Recorder({"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "x"}]}}]}))
+        with pytest.raises(ExtractionError) as exc:
+            provider.extract(image_info, ctx)
+        assert exc.value.code == "g_truncated"
+        monkeypatch.setattr(provider, "_post_json", Recorder({"candidates": [{"finishReason": "SAFETY"}]}))
         with pytest.raises(ExtractionError) as exc:
             provider.extract(image_info, ctx)
         assert exc.value.code == "g_empty_response" and "SAFETY" in exc.value.message

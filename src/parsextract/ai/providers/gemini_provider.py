@@ -47,5 +47,12 @@ class GeminiProvider(BaseAIProvider):
         if not candidates:
             reason = (data.get("promptFeedback") or {}).get("blockReason", "no candidates") if isinstance(data, dict) else "bad payload"
             raise ExtractionError(f"{self.name}_empty_response", f"{self.name} returned no content ({reason})")
-        parts = (candidates[0].get("content") or {}).get("parts") or []
-        return "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        candidate = candidates[0]
+        parts = (candidate.get("content") or {}).get("parts") or []
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+        reason = candidate.get("finishReason")
+        if reason == "MAX_TOKENS":
+            raise self._truncated()
+        if not text and reason not in (None, "STOP"):
+            raise ExtractionError(f"{self.name}_empty_response", f"{self.name} returned no content ({reason})")
+        return text

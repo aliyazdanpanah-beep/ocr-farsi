@@ -154,6 +154,13 @@ class BaseAIProvider:
     def _parse_response(self, data: dict[str, Any]) -> str:
         raise NotImplementedError
 
+    def _truncated(self) -> ExtractionError:
+        return ExtractionError(
+            f"{self.name}_truncated",
+            f"{self.name}: the reply was cut at the token limit, so the page would be incomplete; "
+            "raise ai.max_tokens (or use a model with a larger output limit)",
+        )
+
     # -- internals --------------------------------------------------------------------
     @staticmethod
     def _encode(image: Any) -> str:
@@ -173,14 +180,37 @@ class BaseAIProvider:
                     attempt += 1
                     time.sleep(self.backoff * (2 ** (attempt - 1)))
                     continue
+                if exc.status == 400 and self._adapt_after_rejection(payload, exc.body):
+                    continue  # the server refused one optional parameter; resend without it
                 detail = redact(exc.body[:200], [self._api_key])
-                raise ExtractionError(f"{self.name}_http_{exc.status}", f"{self.name} request failed (HTTP {exc.status}) {detail}".strip()) from None
+                message = f"{self.name} ({self.endpoint.host}) request failed (HTTP {exc.status}): {self._hint(exc.status)} {detail}"
+                raise ExtractionError(f"{self.name}_http_{exc.status}", message.strip()) from None
             except (TimeoutError, urllib.error.URLError) as exc:
                 if attempt < self.max_retries:
                     attempt += 1
                     time.sleep(self.backoff * (2 ** (attempt - 1)))
                     continue
                 raise ExtractionError(f"{self.name}_network", f"{self.name}: {type(exc).__name__}") from None
+
+    def _adapt_after_rejection(self, payload: dict[str, Any], body: str) -> bool:
+        """Adjust `payload` (and remember it for later pages) after a 400 that names an optional
+        parameter. Return True if something changed, so the same request is sent again."""
+        return False
+
+    def _hint(self, status: int) -> str:
+        """What usually causes this HTTP status, in terms of the user's own .env variables."""
+        ep = self.endpoint
+        if status in (401, 403):
+            return f"the key was rejected or has no access to this model (check {ep.var('API_KEY')})."
+        if status == 404:
+            return f"wrong URL or model name (check {ep.var('BASE_URL')} and {ep.var('MODEL')})."
+        if 300 <= status < 400:
+            return f"the server redirected the request; {ep.var('BASE_URL')} probably lacks a path such as /v1."
+        if status == 400:
+            return f"the request was refused; the model ({ep.var('MODEL')}) may not accept images."
+        if status == 429:
+            return "rate limit reached."
+        return ""
 
     def _post_json(self, url: str, headers: dict[str, str], payload: dict[str, Any], timeout: float) -> dict[str, Any]:
         try:

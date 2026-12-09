@@ -20,15 +20,16 @@ from parsextract.core.models import (
 )
 from parsextract.core.security import ensure_within
 
-SUPPORTED_FORMATS = frozenset({"pdf", "docx", "xlsx", "txt", "md", "csv", "png", "jpg", "tiff", "webp", "bmp"})
+SUPPORTED_FORMATS = frozenset({"pdf", "docx", "xlsx", "pptx", "txt", "md", "csv", "png", "jpg", "tiff", "webp", "bmp"})
 
 _TEXT_EXT = {".txt": "txt", ".md": "md", ".markdown": "md", ".csv": "csv"}
 _BINARY_EXT = {
-    ".pdf": "pdf", ".docx": "docx", ".xlsx": "xlsx",
+    ".pdf": "pdf", ".docx": "docx", ".xlsx": "xlsx", ".pptx": "pptx",
     ".png": "png", ".jpg": "jpg", ".jpeg": "jpg",
     ".tif": "tiff", ".tiff": "tiff", ".webp": "webp", ".bmp": "bmp",
 }
 
+_OOXML_EXT = frozenset({".docx", ".xlsx", ".pptx"})
 _OLE2 = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _PNG = b"\x89PNG\r\n\x1a\n"
 _TIFF = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")  # classic and BigTIFF, both byte orders
@@ -124,7 +125,7 @@ def identify(path: Path, data_dir: Path, config: Config) -> FileInfo:
     if head.startswith(b"PK\x03\x04"):
         return _identify_zip(path, rel, size, sha, ext)
     if head.startswith(_OLE2):
-        if ext in {".docx", ".xlsx"}:
+        if ext in _OOXML_EXT:
             return _info(path, rel, size, sha, _BINARY_EXT[ext], problem=PROBLEM_ENCRYPTED,
                          reason="OOXML file is a legacy/encrypted OLE container (password-protected?)")
         return _info(path, rel, size, sha, None, problem=PROBLEM_UNSUPPORTED,
@@ -169,7 +170,7 @@ def _identify_zip(path: Path, rel: str, size: int, sha: str, ext: str) -> FileIn
         with zipfile.ZipFile(path) as zf:
             names = set(zf.namelist())
     except zipfile.BadZipFile:
-        if ext in {".docx", ".xlsx"}:
+        if ext in _OOXML_EXT:
             return _info(path, rel, size, sha, _BINARY_EXT[ext], problem=PROBLEM_CORRUPT,
                          reason="file is a damaged ZIP/OOXML container")
         return _info(path, rel, size, sha, None, problem=PROBLEM_UNSUPPORTED, reason="unsupported archive")
@@ -177,10 +178,9 @@ def _identify_zip(path: Path, rel: str, size: int, sha: str, ext: str) -> FileIn
         return _info(path, rel, size, sha, "docx")
     if "xl/workbook.xml" in names:
         return _info(path, rel, size, sha, "xlsx")
-    if "ppt/presentation.xml" in names:
-        return _info(path, rel, size, sha, None, problem=PROBLEM_UNSUPPORTED,
-                     reason="PowerPoint (.pptx) is not supported yet")
-    if ext in {".docx", ".xlsx"}:
+    if "ppt/presentation.xml" in names:  # also .ppsx / .pptm: same structure
+        return _info(path, rel, size, sha, "pptx")
+    if ext in _OOXML_EXT:
         return _info(path, rel, size, sha, _BINARY_EXT[ext], problem=PROBLEM_CORRUPT,
                      reason="ZIP container lacks the expected OOXML parts")
     return _info(path, rel, size, sha, None, problem=PROBLEM_UNSUPPORTED, reason="unsupported archive")

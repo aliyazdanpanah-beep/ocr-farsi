@@ -108,3 +108,44 @@ def make_xlsx(path: Path, sheets: dict[str, list[list]]) -> Path:
             ws.append(row)
     wb.save(str(path))
     return path
+
+
+def make_pptx(path: Path, slides: Sequence[dict]) -> Path:
+    """Presentation built with python-pptx. Each slide dict may have `title`, `body` (list of
+    paragraphs), `table` (rows of cells), `group` (text inside a group shape), `notes` and `footer`."""
+    from pptx import Presentation
+    from pptx.util import Inches
+
+    prs = Presentation()
+    for spec in slides:
+        slide = prs.slides.add_slide(prs.slide_layouts[5])  # "Title Only"
+        slide.shapes.title.text = spec.get("title", "")
+        top = Inches(1.8)
+        if spec.get("body"):
+            box = slide.shapes.add_textbox(Inches(1), top, Inches(6), Inches(1.5))
+            frame = box.text_frame
+            frame.text = spec["body"][0]
+            for line in spec["body"][1:]:
+                frame.add_paragraph().text = line
+            top += Inches(1.6)
+        if spec.get("table"):
+            rows, cols = len(spec["table"]), len(spec["table"][0])
+            table = slide.shapes.add_table(rows, cols, Inches(1), top, Inches(6), Inches(1.2)).table
+            for r, row in enumerate(spec["table"]):
+                for c, value in enumerate(row):
+                    table.cell(r, c).text = value
+        if spec.get("group"):
+            group = slide.shapes.add_group_shape()
+            group.shapes.add_textbox(Inches(1), Inches(6), Inches(3), Inches(0.5)).text_frame.text = spec["group"]
+        if spec.get("footer"):
+            from pptx.oxml.ns import qn
+            from lxml import etree
+
+            box = slide.shapes.add_textbox(Inches(1), Inches(7), Inches(3), Inches(0.4))
+            box.text_frame.text = spec["footer"]
+            nv_pr = box._element.find(qn("p:nvSpPr")).find(qn("p:nvPr"))
+            etree.SubElement(nv_pr, qn("p:ph"), type="sldNum", idx="12")  # makes it a slide-number placeholder
+        if spec.get("notes"):
+            slide.notes_slide.notes_text_frame.text = spec["notes"]
+    prs.save(str(path))
+    return path

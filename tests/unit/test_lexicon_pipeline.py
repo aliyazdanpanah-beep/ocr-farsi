@@ -61,7 +61,6 @@ def test_ocr_result_is_measured_against_the_learned_dictionary(project, config, 
 def test_garbled_ai_output_scores_lower_than_clean_output(project, config, info_for):
     config.lexicon.min_words = 0
     config.ai.enabled = True
-    config.ai.providers = ["fake-ai"]
     scans = {"good": make_scanned_pdf(project / "data" / "good.pdf"), "bad": make_scanned_pdf(project / "data" / "bad.pdf")}
     scores = {}
     for name, text in (("good", FA_LONG), ("bad", GARBAGE + " alkylamide 엔 災害")):

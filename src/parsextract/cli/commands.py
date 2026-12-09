@@ -9,10 +9,13 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 from parsextract import __version__
-from parsextract.app import run_process, validate_provider_names
+from parsextract.ai.doctor import run_doctor
+from parsextract.app import run_process, validate_ai_setup, validate_provider_names
 from parsextract.cli import output
+from parsextract.core.ai_endpoints import validate_ai_endpoints
 from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
+from parsextract.core.security import redact
 from parsextract.reporting.logger import ConsoleReporter
 from parsextract.reporting.summary import load_last_run, summary_from_dict
 
@@ -24,7 +27,7 @@ _GITIGNORE_LINES = [".env", "output/*", "logs/*", "lexicon/*"]
 
 _CONFIG_TEMPLATE = """\
 # ParsExtract configuration. Priority: CLI > this file > environment/.env > defaults.
-# API keys and AI model names are never read from this file; use .env.
+# AI endpoints (URL, API key, model) are never read from this file; declare them in .env (AI_1_*, AI_2_*, ...).
 
 [paths]
 data_dir = "data"
@@ -43,9 +46,10 @@ dpi = 300
 
 [ai]
 enabled = false      # documents are only sent to external services when this is true
-providers = ["groq", "nemotron"]
 max_pages = 20
-# model names come only from .env (GROQ_MODEL, NEMOTRON_MODEL, ...)
+temperature = 0.0    # transcription should be deterministic
+max_tokens = 4096    # per page; a reply cut at this limit is rejected
+# Which models are used, and in which order, is decided by the AI_<n>_* slots in .env.
 
 [validation]
 min_chars = 20
@@ -70,14 +74,18 @@ level = "INFO"
 """
 
 _ENV_TEMPLATE = (
-    "GROQ_API_KEY=\n"
-    "OPENROUTER_API_KEY=\n"
-    "OPENAI_API_KEY=\n"
-    "GEMINI_API_KEY=\n"
-    "GROQ_MODEL=\n"
-    "NEMOTRON_MODEL=\n"
-    "OPENAI_MODEL=\n"
-    "GEMINI_MODEL=\n"
+    "# AI fallback (used only with --ai). Each numbered slot is one model; the order is the fallback order.\n"
+    "# Any service with an OpenAI-compatible chat API works: OpenAI, Groq, OpenRouter, Together, Ollama, vLLM, ...\n"
+    "# The model must accept images. A local server (localhost) needs no API key.\n"
+    "AI_1_BASE_URL=\n"
+    "AI_1_API_KEY=\n"
+    "AI_1_MODEL=\n"
+    "# AI_1_STYLE=openai    # openai (default) | gemini\n"
+    "# AI_1_NAME=my-label   # optional label shown in logs (default: ai1)\n"
+    "\n"
+    "AI_2_BASE_URL=\n"
+    "AI_2_API_KEY=\n"
+    "AI_2_MODEL=\n"
 )
 
 
@@ -108,6 +116,9 @@ def build_parser() -> argparse.ArgumentParser:
         choices=SPACING_MODES,
         help="Persian spacing normalisation: off (legacy), rules (default) or segment (opt-in dictionary)",
     )
+
+    p_doc = sub.add_parser("doctor", help="check the AI endpoints in .env with one tiny test image (no document data is sent)")
+    p_doc.add_argument("--config", type=Path, help="path to a TOML config file")
 
     p_rep = sub.add_parser("report", help="show the summary of the last run")
     p_rep.add_argument("--config", type=Path)
@@ -172,6 +183,7 @@ def cmd_process(args: argparse.Namespace) -> int:
     try:
         config = load_config(Path.cwd(), args.config, _overrides(args))
         validate_provider_names(config)
+        validate_ai_setup(config)
     except ConfigError as exc:
         output.error(str(exc))
         return EXIT_USAGE
@@ -186,9 +198,9 @@ def cmd_process(args: argparse.Namespace) -> int:
         log_path=log_path, verbose=args.verbose, level=config.logging.level, secrets=config.secrets
     )
     if config.ai.enabled:
+        targets = ", ".join(f"{e.name} ({e.host}, {e.model})" for e in config.ai_endpoints) or "no endpoint configured"
         reporter.warning(
-            "AI fallback is ENABLED: pages that local extraction cannot read may be sent to: "
-            + ", ".join(config.ai.providers),
+            "AI fallback is ENABLED: pages that local extraction cannot read may be sent to: " + targets,
             event="ai_enabled",
         )
     try:
@@ -196,6 +208,30 @@ def cmd_process(args: argparse.Namespace) -> int:
     finally:
         reporter.close()
     return EXIT_FAILED_DOCS if summary.failed else EXIT_OK
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    try:
+        config = load_config(Path.cwd(), args.config)
+        validate_ai_endpoints(config.ai_endpoints, config.legacy_ai_variables)
+    except ConfigError as exc:
+        output.error(str(exc))
+        return EXIT_USAGE
+    if not config.ai_endpoints:
+        output.error("no AI endpoint is configured (set AI_1_BASE_URL, AI_1_API_KEY and AI_1_MODEL in .env)")
+        return EXIT_USAGE
+    output.echo(f"Checking {len(config.ai_endpoints)} AI endpoint(s) with a small synthetic test image (no document data is sent)...")
+    try:
+        checks = run_doctor(config)
+    except ImportError:
+        output.error("Pillow is required for this check: pip install 'parsextract[ai]'")
+        return EXIT_USAGE
+    tags = {"ok": "[OK]  ", "warn": "[WARN]", "fail": "[FAIL]"}
+    for c in checks:
+        message = redact(c.message, config.secrets)
+        output.echo(f"{tags[c.level]} {c.name}  {c.host}  {c.model}  ({c.duration_ms} ms)\n         {message}")
+    output.echo("This checks connectivity, key and image input only; Persian quality is not measured.")
+    return EXIT_FAILED_DOCS if any(c.level == "fail" for c in checks) else EXIT_OK
 
 
 def cmd_report(args: argparse.Namespace) -> int:
@@ -219,7 +255,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except (AttributeError, ValueError):
             pass
     args = build_parser().parse_args(argv)
-    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report}
+    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report, "doctor": cmd_doctor}
     return handlers[args.command](args)
 
 

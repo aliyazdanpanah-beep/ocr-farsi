@@ -87,13 +87,18 @@ def build_chain(info: FileInfo, config: Config, registry: Registry) -> list[Stag
 
     if not config.ai.enabled:
         stages.append(Stage("ai", "-", StageKind.AI, skip_reason="disabled (enable with --ai or ai.enabled = true)"))
+    elif not registry.ai_providers:
+        stages.append(
+            Stage(
+                "ai", "-", StageKind.AI,
+                skip_reason="no AI endpoint is configured (set AI_1_BASE_URL, AI_1_API_KEY and AI_1_MODEL in .env)",
+            )
+        )
     else:
-        for name in config.ai.providers:
-            ai = registry.ai_providers.get(name)
-            if ai is None:
-                stages.append(Stage("ai", name, StageKind.AI, skip_reason="unknown AI provider"))
-            elif not ai.is_configured():
-                stages.append(Stage("ai", name, StageKind.AI, skip_reason="API key or model is not configured"))
+        # Endpoints come from .env; their slot order is the fallback order.
+        for name, ai in registry.ai_providers.items():
+            if not ai.is_configured():
+                stages.append(Stage("ai", name, StageKind.AI, skip_reason="endpoint is incomplete (URL, key or model missing)"))
             else:
                 stages.append(Stage("ai", name, StageKind.AI, ai.extract))
     return stages

@@ -14,9 +14,10 @@ import urllib.error
 import urllib.request
 from typing import Any, Optional
 
-from parsextract.core.exceptions import ExtractionError
+from parsextract.core.ai_endpoints import AIEndpoint
+from parsextract.core.exceptions import ExtractionError, SecurityError
 from parsextract.core.models import ExtractionContext, ExtractionResult, FileInfo, PageContent
-from parsextract.core.security import redact
+from parsextract.core.security import redact, validate_endpoint_url
 from parsextract.extractors.image import load_page_images
 
 PROMPT = """
@@ -73,19 +74,45 @@ class HTTPFailure(Exception):
         self.body = body
 
 
-class BaseAIProvider:
-    name = ""
-    api_key_name = ""
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect on an API call means the base URL is wrong; following it could also resend the key."""
 
-    def __init__(self, api_key: Optional[str], model: str, max_retries: int = 2, backoff: float = 1.0) -> None:
-        self._api_key = api_key or ""
-        self.model = model
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
+class BaseAIProvider:
+    """One configured AI endpoint (see core/ai_endpoints.py) speaking one API style.
+
+    Company and model names never appear in code: the URL, key and model come from the endpoint,
+    the request/response shape from the subclass for its `style`.
+    """
+
+    style = ""
+
+    def __init__(
+        self,
+        endpoint: AIEndpoint,
+        max_retries: int = 2,
+        backoff: float = 1.0,
+        temperature: Optional[float] = 0.0,
+        max_tokens: Optional[int] = 4096,
+    ) -> None:
+        self.endpoint = endpoint
+        self.name = endpoint.name
+        self.model = endpoint.model
+        self._api_key = endpoint.api_key
         self.max_retries = max_retries
         self.backoff = backoff
+        self.temperature = temperature
+        self.max_tokens = max_tokens
 
     # -- interface --------------------------------------------------------------------
     def is_configured(self) -> bool:
-        return bool(self._api_key and self.model)
+        return self.endpoint.is_complete()
 
     def extract(self, info: FileInfo, ctx: ExtractionContext) -> ExtractionResult:
         if not self.is_configured():
@@ -115,7 +142,7 @@ class BaseAIProvider:
         return ExtractionResult(
             pages=pages,
             method="ai",
-            provider=f"{self.name}/{self.model}",
+            provider=f"{self.endpoint.host}/{self.model}",
             api_calls=calls,
             duration_ms=int((time.monotonic() - started) * 1000),
         )
@@ -126,6 +153,13 @@ class BaseAIProvider:
 
     def _parse_response(self, data: dict[str, Any]) -> str:
         raise NotImplementedError
+
+    def _truncated(self) -> ExtractionError:
+        return ExtractionError(
+            f"{self.name}_truncated",
+            f"{self.name}: the reply was cut at the token limit, so the page would be incomplete; "
+            "raise ai.max_tokens (or use a model with a larger output limit)",
+        )
 
     # -- internals --------------------------------------------------------------------
     @staticmethod
@@ -146,8 +180,11 @@ class BaseAIProvider:
                     attempt += 1
                     time.sleep(self.backoff * (2 ** (attempt - 1)))
                     continue
+                if exc.status == 400 and self._adapt_after_rejection(payload, exc.body):
+                    continue  # the server refused one optional parameter; resend without it
                 detail = redact(exc.body[:200], [self._api_key])
-                raise ExtractionError(f"{self.name}_http_{exc.status}", f"{self.name} request failed (HTTP {exc.status}) {detail}".strip()) from None
+                message = f"{self.name} ({self.endpoint.host}) request failed (HTTP {exc.status}): {self._hint(exc.status)} {detail}"
+                raise ExtractionError(f"{self.name}_http_{exc.status}", message.strip()) from None
             except (TimeoutError, urllib.error.URLError) as exc:
                 if attempt < self.max_retries:
                     attempt += 1
@@ -155,11 +192,35 @@ class BaseAIProvider:
                     continue
                 raise ExtractionError(f"{self.name}_network", f"{self.name}: {type(exc).__name__}") from None
 
+    def _adapt_after_rejection(self, payload: dict[str, Any], body: str) -> bool:
+        """Adjust `payload` (and remember it for later pages) after a 400 that names an optional
+        parameter. Return True if something changed, so the same request is sent again."""
+        return False
+
+    def _hint(self, status: int) -> str:
+        """What usually causes this HTTP status, in terms of the user's own .env variables."""
+        ep = self.endpoint
+        if status in (401, 403):
+            return f"the key was rejected or has no access to this model (check {ep.var('API_KEY')})."
+        if status == 404:
+            return f"wrong URL or model name (check {ep.var('BASE_URL')} and {ep.var('MODEL')})."
+        if 300 <= status < 400:
+            return f"the server redirected the request; {ep.var('BASE_URL')} probably lacks a path such as /v1."
+        if status == 400:
+            return f"the request was refused; the model ({ep.var('MODEL')}) may not accept images."
+        if status == 429:
+            return "rate limit reached."
+        return ""
+
     def _post_json(self, url: str, headers: dict[str, str], payload: dict[str, Any], timeout: float) -> dict[str, Any]:
+        try:
+            validate_endpoint_url(url)  # urllib would also open file:// and ftp:// URLs
+        except SecurityError as exc:
+            raise ExtractionError(f"{self.name}_bad_url", f"{self.name}: {exc}") from None
         body = json.dumps(payload).encode("utf-8")
         request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json", **headers}, method="POST")
         try:
-            with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - fixed https endpoints
+            with _OPENER.open(request, timeout=timeout) as response:  # noqa: S310 - scheme validated above
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             raise HTTPFailure(exc.code, exc.read().decode("utf-8", "replace")) from None

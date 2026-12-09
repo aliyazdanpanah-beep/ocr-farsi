@@ -1,4 +1,6 @@
 import json
+import os
+import re
 from pathlib import Path
 
 import pytest
@@ -11,8 +13,9 @@ from parsextract.cli.commands import EXIT_FAILED_DOCS, EXIT_OK, EXIT_USAGE, main
 def cwd(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     # keep real keys / user env out of CLI tests
-    for var in ("GROQ_API_KEY", "OPENROUTER_API_KEY", "PARSEXTRACT_AI_ENABLED"):
-        monkeypatch.delenv(var, raising=False)
+    for var in list(os.environ):
+        if var == "PARSEXTRACT_AI_ENABLED" or re.match(r"AI_\d+_|(GROQ|OPENAI|GEMINI|OPENROUTER|NEMOTRON)_", var):
+            monkeypatch.delenv(var, raising=False)
     return tmp_path
 
 
@@ -80,19 +83,66 @@ def test_process_bad_config_is_a_usage_error(cwd, capsys):
     assert "unknown option" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    ("toml", "needle"),
-    [
-        ('[ocr]\nproviders = ["tessract"]\n', "ocr.providers: tessract"),
-        ('[ai]\nproviders = ["groq", "gemin"]\n', "ai.providers: gemin"),
-    ],
-)
-def test_misspelt_provider_name_is_a_usage_error(cwd, capsys, toml, needle):
+def test_misspelt_ocr_provider_name_is_a_usage_error(cwd, capsys):
     main(["init"])
-    (cwd / "config" / "parsextract.toml").write_text(toml)
+    (cwd / "config" / "parsextract.toml").write_text('[ocr]\nproviders = ["tessract"]\n')
     assert main(["process"]) == EXIT_USAGE
     err = capsys.readouterr().err
-    assert "unknown provider" in err and needle in err and "available:" in err
+    assert "unknown provider" in err and "ocr.providers: tessract" in err and "available:" in err
+
+
+def test_removed_ai_providers_option_is_a_usage_error_with_the_replacement(cwd, capsys):
+    main(["init"])
+    (cwd / "config" / "parsextract.toml").write_text('[ai]\nproviders = ["groq"]\n')
+    assert main(["process"]) == EXIT_USAGE
+    assert "'ai.providers' was removed" in capsys.readouterr().err
+
+
+def write_env(cwd, text):
+    (cwd / ".env").write_text(text, encoding="utf-8")
+
+
+def test_incomplete_ai_slot_is_a_usage_error_naming_the_variable(cwd, capsys):
+    main(["init"])
+    write_env(cwd, "AI_1_BASE_URL=https://api.example.com/v1\nAI_1_MODEL=m\n")
+    capsys.readouterr()
+    assert main(["process", "--ai"]) == EXIT_USAGE
+    assert "AI slot 1 is incomplete: AI_1_API_KEY not set" in capsys.readouterr().err
+
+
+def test_incomplete_ai_slot_is_ignored_while_ai_is_off(cwd, capsys):
+    main(["init"])
+    (cwd / "data" / "a.txt").write_text(FA_LONG, encoding="utf-8")
+    write_env(cwd, "AI_1_BASE_URL=https://api.example.com/v1\n")
+    assert main(["process"]) == EXIT_OK
+
+
+def test_old_style_variables_get_a_migration_message(cwd, capsys):
+    main(["init"])
+    write_env(cwd, "GROQ_API_KEY=sk-old-123456789012\nGROQ_MODEL=m\n")
+    capsys.readouterr()
+    assert main(["process", "--ai"]) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "no longer read" in err and "AI_1_BASE_URL" in err and "sk-old" not in err
+
+
+def test_unsafe_ai_url_is_a_usage_error(cwd, capsys):
+    main(["init"])
+    write_env(cwd, "AI_1_BASE_URL=http://api.example.com/v1\nAI_1_API_KEY=sk-x-123456789012\nAI_1_MODEL=m\n")
+    capsys.readouterr()
+    assert main(["process", "--ai"]) == EXIT_USAGE
+    err = capsys.readouterr().err
+    assert "AI_1_BASE_URL: plain http" in err and "sk-x-" not in err
+
+
+def test_ai_warning_lists_endpoints_with_host_and_model_but_no_key(cwd, capsys):
+    main(["init"])
+    (cwd / "data" / "a.txt").write_text(FA_LONG, encoding="utf-8")
+    write_env(cwd, "AI_1_BASE_URL=https://api.example.com/v1\nAI_1_API_KEY=sk-secret-123456789012\nAI_1_MODEL=vision-1\n")
+    capsys.readouterr()
+    main(["process", "--ai"])
+    out = capsys.readouterr().out
+    assert "ai1 (api.example.com, vision-1)" in out and "sk-secret" not in out
 
 
 def test_cli_paths_override_config(cwd):

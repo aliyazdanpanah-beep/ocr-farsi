@@ -1,6 +1,6 @@
 # ParsExtract configuration.
 # Priority (high -> low): CLI arguments > this file > environment/.env > defaults.
-# API keys and AI model names are NEVER read from this file; put them in .env / environment variables.
+# AI endpoints (URL, API key, model) are NEVER read from this file; declare them in .env (AI_1_*, AI_2_*, ...).
 
 [paths]
 data_dir = "data"
@@ -20,9 +20,11 @@ compute_confidence = false  # extra pass; confidence stays null when false
 
 [ai]
 enabled = false             # sending documents to external services must be explicit
-providers = ["groq", "nemotron"]
 max_pages = 20              # per document, to bound cost/privacy exposure; a longer document is refused before any request
 max_retries = 2
+temperature = 0.0           # transcription should be deterministic
+max_tokens = 4096           # per page; a reply cut at this limit is rejected, not accepted incomplete
+# Which models are used, and in which order, is decided by the AI_<n>_* slots in .env
 
 [validation]
 min_chars = 20

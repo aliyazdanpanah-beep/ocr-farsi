@@ -9,7 +9,6 @@ from __future__ import annotations
 import pytest
 
 from helpers import make_image, make_scanned_pdf
-from parsextract.ai.providers.groq_provider import GroqProvider
 from parsextract.core.exceptions import ExtractionError
 from parsextract.core.models import AttemptStatus, DocState
 from parsextract.extractors import default_extractors
@@ -17,13 +16,13 @@ from parsextract.pipeline.orchestrator import Orchestrator
 from parsextract.pipeline.strategy import Registry
 from parsextract.reporting.logger import RecordingReporter
 from parsextract.validation.quality import QualityValidator
-from test_providers import KEY, MODEL, Recorder, groq_reply
+from test_providers import Recorder, openai_provider, openai_reply
 
 REPLY = "این یک متن آزمایشی طولانی برای یک صفحه از سند است"
 
 
 def provider(monkeypatch, recorder):
-    p = GroqProvider(KEY, MODEL, max_retries=0, backoff=0.0)
+    p = openai_provider(max_retries=0, backoff=0.0)
     monkeypatch.setattr(p, "_post_json", recorder)
     return p
 
@@ -31,7 +30,7 @@ def provider(monkeypatch, recorder):
 def test_document_above_the_limit_is_refused_without_any_request(project, info_for, ctx, monkeypatch):
     info = info_for(make_scanned_pdf(project / "data" / "big.pdf", pages=5))
     ctx.config.ai.max_pages = 3
-    rec = Recorder(groq_reply(REPLY))
+    rec = Recorder(openai_reply(REPLY))
     with pytest.raises(ExtractionError) as exc:
         provider(monkeypatch, rec).extract(info, ctx)
     assert exc.value.code == "ai_page_limit" and rec.requests == []
@@ -41,7 +40,7 @@ def test_document_above_the_limit_is_refused_without_any_request(project, info_f
 def test_document_at_the_limit_is_processed_completely(project, info_for, ctx, monkeypatch):
     info = info_for(make_scanned_pdf(project / "data" / "ok.pdf", pages=3))
     ctx.config.ai.max_pages = 3
-    rec = Recorder(groq_reply(REPLY))
+    rec = Recorder(openai_reply(REPLY))
     result = provider(monkeypatch, rec).extract(info, ctx)
     assert len(rec.requests) == 3 and [p.page_number for p in result.pages] == [1, 2, 3]
 
@@ -49,7 +48,7 @@ def test_document_at_the_limit_is_processed_completely(project, info_for, ctx, m
 def test_single_image_counts_as_one_page(project, info_for, ctx, monkeypatch):
     info = info_for(make_image(project / "data" / "i.png"))
     ctx.config.ai.max_pages = 1
-    rec = Recorder(groq_reply(REPLY))
+    rec = Recorder(openai_reply(REPLY))
     assert len(provider(monkeypatch, rec).extract(info, ctx).pages) == 1
 
 
@@ -57,7 +56,7 @@ def test_page_filter_still_allows_a_capped_partial_pass(project, info_for, ctx, 
     info = info_for(make_scanned_pdf(project / "data" / "f.pdf", pages=6))
     ctx.config.ai.max_pages = 2
     ctx.page_filter = frozenset({2, 3, 5})
-    rec = Recorder(groq_reply(REPLY))
+    rec = Recorder(openai_reply(REPLY))
     result = provider(monkeypatch, rec).extract(info, ctx)
     assert len(rec.requests) == 2 and [p.page_number for p in result.pages] == [2, 3]
 
@@ -66,8 +65,7 @@ def test_ai_only_run_reports_a_clear_failure_and_sends_nothing(project, config, 
     config.ai.enabled = True
     config.ai.ai_only = True
     config.ai.max_pages = 2
-    config.ai.providers = ["groq", "nemotron"]
-    rec = Recorder(groq_reply(REPLY))
+    rec = Recorder(openai_reply(REPLY))
     groq, nemotron = provider(monkeypatch, rec), provider(monkeypatch, rec)
     registry = Registry(extractors=default_extractors(), ai_providers={"groq": groq, "nemotron": nemotron})
     orch = Orchestrator(config, registry, QualityValidator(config.validation), RecordingReporter())

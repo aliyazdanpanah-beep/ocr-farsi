@@ -8,7 +8,7 @@ from parsextract.core.config import ValidationConfig
 from parsextract.core.models import CheckResult, ExtractionResult, FileInfo, ValidationReport
 from parsextract.validation import checks
 
-PAGINATED_FORMATS = frozenset({"pdf", "png", "jpg"})
+PAGINATED_FORMATS = frozenset({"pdf", "png", "jpg", "tiff", "webp", "bmp"})
 
 
 class QualityValidator:

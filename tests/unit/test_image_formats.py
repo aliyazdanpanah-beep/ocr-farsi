@@ -169,6 +169,47 @@ class TestLoading:
         assert exc.value.code == "image_too_large"
 
 
+class TestOrientation:
+    """Photos from phones are often stored sideways with an EXIF rotation flag."""
+
+    def tagged(self, path, fmt, orientation):
+        img = Image.new("RGB", (60, 40), "white")  # landscape as stored
+        exif = Image.Exif()
+        exif[0x0112] = orientation
+        img.save(path, fmt, exif=exif)
+        return path
+
+    @pytest.mark.parametrize(("name", "fmt"), [("a.jpg", "JPEG"), ("b.webp", "WEBP")])
+    def test_rotation_flag_is_applied(self, project, info_for, ctx, name, fmt):
+        path = self.tagged(project / "data" / name, fmt, orientation=6)  # "rotate 90 degrees to display"
+        assert load(info_for(path), ctx)[0].image.size == (40, 60)
+
+    def test_rotation_goes_the_right_way(self, project, info_for, ctx):
+        img = Image.new("RGB", (60, 40), "white")
+        img.putpixel((0, 0), (0, 0, 0))  # marker in the top-left corner of the stored picture
+        exif = Image.Exif()
+        exif[0x0112] = 6  # rotate 90 degrees clockwise to display: top-left moves to top-right
+        path = project / "data" / "marker.jpg"
+        img.save(path, "JPEG", quality=100, subsampling=0, exif=exif)
+        out = load(info_for(path), ctx)[0].image
+        assert out.size == (40, 60)
+        assert sum(out.getpixel((39, 0))) < 120 and sum(out.getpixel((0, 0))) > 600  # dark at top-right only
+
+    def test_images_without_a_flag_or_with_orientation_1_are_unchanged(self, project, info_for, ctx):
+        assert load(info_for(self.tagged(project / "data" / "n.jpg", "JPEG", 1)), ctx)[0].image.size == (60, 40)
+        assert load(info_for(save(project / "data" / "p.png", "PNG")), ctx)[0].image.size == (60, 40)
+
+    def test_damaged_metadata_does_not_lose_the_page(self, project, info_for, ctx, monkeypatch):
+        from PIL import ImageOps
+
+        def broken(image):
+            raise ValueError("bad exif")
+
+        monkeypatch.setattr(ImageOps, "exif_transpose", broken)
+        pages = load(info_for(save(project / "data" / "x.png", "PNG")), ctx)
+        assert [p.page_number for p in pages] == [1] and pages[0].image.size == (60, 40)
+
+
 def test_multipage_tiff_runs_through_the_whole_pipeline(project, config):
     multipage_tiff(project / "data" / "scan.tiff", pages=3)
     save(project / "data" / "one.webp", "WEBP")

@@ -6,7 +6,8 @@ rasterised here as well. Heavy dependencies (Pillow, pypdfium2) are imported laz
 Supported image formats: PNG, JPEG, TIFF (multi-page: one page per frame), WebP and BMP. Pictures
 are normalised to 8-bit RGB: 16-bit greyscale TIFFs are scaled down instead of being clipped, and
 transparent areas become white instead of black (black text on a transparent background would
-otherwise be invisible to OCR).
+otherwise be invisible to OCR). Phone photos stored sideways with an EXIF rotation flag are turned
+upright first, since OCR reads a rotated page as noise.
 """
 
 from __future__ import annotations
@@ -29,6 +30,15 @@ def load_page_images(info: FileInfo, ctx: ExtractionContext, dpi: int = 300) -> 
         yield from _render_pdf(info, ctx, dpi)
     else:
         raise ExtractionError("not_renderable", f"cannot render '{info.format}' for OCR")
+
+
+def _upright(img: Any) -> Any:
+    from PIL import ImageOps
+
+    try:
+        return ImageOps.exif_transpose(img)
+    except Exception:  # noqa: BLE001 - damaged metadata must not cost us the page
+        return img
 
 
 def _to_rgb(img: Any) -> Any:
@@ -60,7 +70,7 @@ def _load_images(info: FileInfo, ctx: ExtractionContext) -> Iterator[PageImage]:
                 if multi_page and ctx.page_filter is not None and number not in ctx.page_filter:
                     continue
                 img.seek(index)
-                yield PageImage(number, _to_rgb(img))
+                yield PageImage(number, _to_rgb(_upright(img)))
     except Image.DecompressionBombError as exc:
         raise ExtractionError("image_too_large", "image has too many pixels to be processed safely") from exc
     except (OSError, ValueError, SyntaxError, EOFError) as exc:  # truncated, unreadable or unsupported data

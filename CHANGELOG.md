@@ -2,20 +2,26 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
-This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
-## [Unreleased]
+## [0.2.0] - 2026-12-10
 
 ### Added
-- PowerPoint (`.pptx`) input: one page per slide, tables, grouped shapes and speaker notes (`meta.notes`).
-- TIFF (multi-page), WebP and BMP image input.
-- Phone photos are turned upright according to their EXIF orientation.
-- `python-pptx` is a new dependency.
+- Added PowerPoint (`.pptx`) document text extraction support.
+- Added support for additional image formats, including TIFF, WebP, and BMP.
+- Added multipage TIFF image processing.
+- Added EXIF orientation handling for images.
+- Added support for processing 16-bit images.
+- Added handling for transparent images and corrupted image inputs.
 
-### Fixed
-- 16-bit greyscale scans are scaled to 8 bit instead of being clipped to black and white.
-- Images with transparency (PNG, WebP, TIFF) get a white background instead of black, so dark text stays visible to OCR.
-- Decompression bombs and truncated images are reported as clean errors (`image_too_large`, `corrupt_image`).
+### Improved
+- Improved image preprocessing and format compatibility.
+- Improved document input handling across different file types.
+- Improved robustness when processing unusual image formats and image modes.
+
+### Tests
+- Added test coverage for the newly supported document and image formats.
+- Added tests for image orientation, transparency, and corrupted image handling.
+
+---
 
 ## [0.1.0] - 2026-12-09
 
@@ -35,4 +41,3 @@ This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - OCR processing pipeline.
 - Text extraction and preprocessing.
 - Error handling and provider configuration.
-

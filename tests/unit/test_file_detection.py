@@ -1,6 +1,8 @@
 import zipfile
 from pathlib import Path
 
+import pytest
+
 from helpers import FA_LONG, make_docx, make_image, make_scanned_pdf, make_text_pdf, make_xlsx
 from parsextract.core.models import (
     PROBLEM_CORRUPT,
@@ -91,11 +93,36 @@ def test_zip_that_is_not_ooxml(project, info_for):
     assert info_for(q).problem == PROBLEM_CORRUPT
 
 
-def test_pptx_is_unsupported(project, info_for):
-    p = project / "data" / "deck.pptx"
+@pytest.mark.parametrize("name", ["deck.pptx", "show.ppsx", "macro.pptm", "noext"])
+def test_pptx_is_recognised_by_its_structure(project, info_for, name):
+    p = project / "data" / name
     with zipfile.ZipFile(p, "w") as zf:
         zf.writestr("ppt/presentation.xml", "<x/>")
-    assert info_for(p).problem == PROBLEM_UNSUPPORTED
+    info = info_for(p)
+    assert info.format == "pptx" and info.problem is None
+
+
+def test_legacy_ppt_is_still_unsupported(project, info_for):
+    p = project / "data" / "old.ppt"
+    p.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 200)
+    info = info_for(p)
+    assert info.problem == PROBLEM_UNSUPPORTED and ".ppt" in info.reason
+
+
+def test_password_protected_pptx_is_encrypted(project, info_for):
+    p = project / "data" / "locked.pptx"
+    p.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 200)
+    assert info_for(p).problem == PROBLEM_ENCRYPTED
+
+
+def test_damaged_pptx_is_corrupt(project, info_for):
+    p = project / "data" / "bad.pptx"
+    p.write_bytes(b"not a presentation at all")
+    assert info_for(p).problem == PROBLEM_CORRUPT
+    q = project / "data" / "empty-parts.pptx"
+    with zipfile.ZipFile(q, "w") as zf:
+        zf.writestr("a.txt", "x")
+    assert info_for(q).problem == PROBLEM_CORRUPT
 
 
 def test_binary_data_named_txt_is_corrupt(project, info_for):

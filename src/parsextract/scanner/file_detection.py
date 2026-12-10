@@ -20,13 +20,20 @@ from parsextract.core.models import (
 )
 from parsextract.core.security import ensure_within
 
-SUPPORTED_FORMATS = frozenset({"pdf", "docx", "xlsx", "txt", "md", "csv", "png", "jpg"})
+SUPPORTED_FORMATS = frozenset({"pdf", "docx", "xlsx", "pptx", "txt", "md", "csv", "png", "jpg", "tiff", "webp", "bmp"})
 
 _TEXT_EXT = {".txt": "txt", ".md": "md", ".markdown": "md", ".csv": "csv"}
-_BINARY_EXT = {".pdf": "pdf", ".docx": "docx", ".xlsx": "xlsx", ".png": "png", ".jpg": "jpg", ".jpeg": "jpg"}
+_BINARY_EXT = {
+    ".pdf": "pdf", ".docx": "docx", ".xlsx": "xlsx", ".pptx": "pptx",
+    ".png": "png", ".jpg": "jpg", ".jpeg": "jpg",
+    ".tif": "tiff", ".tiff": "tiff", ".webp": "webp", ".bmp": "bmp",
+}
 
+_OOXML_EXT = frozenset({".docx", ".xlsx", ".pptx"})
 _OLE2 = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _PNG = b"\x89PNG\r\n\x1a\n"
+_TIFF = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")  # classic and BigTIFF, both byte orders
+_BMP_DIB_SIZES = frozenset({12, 40, 52, 56, 64, 108, 124})  # the DIB header that must follow "BM"
 
 
 def sha256_file(path: Path) -> str:
@@ -39,6 +46,27 @@ def sha256_file(path: Path) -> str:
 
 def _info(path: Path, rel: str, size: int, sha: str, fmt: Optional[str], **kw) -> FileInfo:
     return FileInfo(path=path, relative_path=rel, format=fmt, size=size, sha256=sha, **kw)
+
+
+def _is_bmp(head: bytes) -> bool:
+    """"BM" alone is only two letters, so a text file starting with them must not match: the DIB
+    header size that follows has to be one of the known values."""
+    return head[:2] == b"BM" and len(head) >= 18 and int.from_bytes(head[14:18], "little") in _BMP_DIB_SIZES
+
+
+def _tiff_page_count(path: Path) -> Optional[int]:
+    """Number of pages (frames) of a TIFF; None when Pillow is missing or cannot tell.
+
+    Pillow is an optional dependency, so identification must work without it. A TIFF that Pillow
+    cannot read is not rejected here: the loader reports it as a corrupt image when OCR needs it.
+    """
+    try:
+        from PIL import Image
+
+        with Image.open(path) as img:
+            return int(getattr(img, "n_frames", 1))
+    except Exception:  # noqa: BLE001 - any failure just means "unknown"
+        return None
 
 
 def _has_pdf_signature(head: bytes, ext: str) -> bool:
@@ -88,10 +116,16 @@ def identify(path: Path, data_dir: Path, config: Config) -> FileInfo:
         return _info(path, rel, size, sha, "png")
     if head.startswith(b"\xff\xd8\xff"):
         return _info(path, rel, size, sha, "jpg")
+    if head.startswith(_TIFF):
+        return _info(path, rel, size, sha, "tiff", page_count=_tiff_page_count(path))
+    if head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return _info(path, rel, size, sha, "webp")
+    if _is_bmp(head):
+        return _info(path, rel, size, sha, "bmp")
     if head.startswith(b"PK\x03\x04"):
         return _identify_zip(path, rel, size, sha, ext)
     if head.startswith(_OLE2):
-        if ext in {".docx", ".xlsx"}:
+        if ext in _OOXML_EXT:
             return _info(path, rel, size, sha, _BINARY_EXT[ext], problem=PROBLEM_ENCRYPTED,
                          reason="OOXML file is a legacy/encrypted OLE container (password-protected?)")
         return _info(path, rel, size, sha, None, problem=PROBLEM_UNSUPPORTED,
@@ -136,7 +170,7 @@ def _identify_zip(path: Path, rel: str, size: int, sha: str, ext: str) -> FileIn
         with zipfile.ZipFile(path) as zf:
             names = set(zf.namelist())
     except zipfile.BadZipFile:
-        if ext in {".docx", ".xlsx"}:
+        if ext in _OOXML_EXT:
             return _info(path, rel, size, sha, _BINARY_EXT[ext], problem=PROBLEM_CORRUPT,
                          reason="file is a damaged ZIP/OOXML container")
         return _info(path, rel, size, sha, None, problem=PROBLEM_UNSUPPORTED, reason="unsupported archive")
@@ -144,10 +178,9 @@ def _identify_zip(path: Path, rel: str, size: int, sha: str, ext: str) -> FileIn
         return _info(path, rel, size, sha, "docx")
     if "xl/workbook.xml" in names:
         return _info(path, rel, size, sha, "xlsx")
-    if "ppt/presentation.xml" in names:
-        return _info(path, rel, size, sha, None, problem=PROBLEM_UNSUPPORTED,
-                     reason="PowerPoint (.pptx) is not supported yet")
-    if ext in {".docx", ".xlsx"}:
+    if "ppt/presentation.xml" in names:  # also .ppsx / .pptm: same structure
+        return _info(path, rel, size, sha, "pptx")
+    if ext in _OOXML_EXT:
         return _info(path, rel, size, sha, _BINARY_EXT[ext], problem=PROBLEM_CORRUPT,
                      reason="ZIP container lacks the expected OOXML parts")
     return _info(path, rel, size, sha, None, problem=PROBLEM_UNSUPPORTED, reason="unsupported archive")

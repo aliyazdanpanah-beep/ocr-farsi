@@ -14,7 +14,13 @@ stage falls through to the next one. One failing document never stops the run.
 Mixed PDFs are handled per page: only pages without text are sent to OCR. A document that already passed
 validation is never sent to an AI provider just because some of its pages stay empty (they may be blank).
 
-Supported now: PDF (text and scanned), DOCX, XLSX, TXT, MD, CSV, PNG, JPG.
+Supported now: PDF (text and scanned), DOCX, XLSX, PPTX, TXT, MD, CSV, and images (PNG, JPG, TIFF, WebP, BMP).
+
+- **Multi-page TIFF** is one document with one page per frame; phone photos are turned upright by their
+  EXIF orientation; 16-bit scans are scaled (not clipped) and transparent backgrounds become white.
+- **PPTX** gives one page per slide: text (also inside groups), tables (as `cell | cell` rows, structure in
+  `meta.tables`) and speaker notes in `meta.notes`. Slide numbers, dates and footers are skipped. Slides made
+  only of pictures have no text (OCR for presentations is not supported). Legacy `.ppt` is not supported.
 
 ## Quick start
 
@@ -97,7 +103,7 @@ ParsExtract needs two things on your machine, in addition to `pip install -e ".[
 1. the **`tesseract` program**, reachable on your `PATH`
 2. the **Persian language data** (`fas`). English (`eng`) is optional but useful for mixed documents.
 
-Text-only files (DOCX, XLSX, TXT, MD, CSV, and PDFs that already contain text) work without Tesseract.
+Text-only files (DOCX, XLSX, PPTX, TXT, MD, CSV, and PDFs that already contain text) work without Tesseract.
 
 ### Linux
 

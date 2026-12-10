@@ -65,7 +65,7 @@ class NormalizeConfig:
     spacing: str = "rules"  # off | rules | segment
 
 
-LEXICON_LEARN_FORMATS = ("pdf", "docx", "xlsx", "txt", "md", "csv")
+LEXICON_LEARN_FORMATS = ("pdf", "docx", "xlsx", "pptx", "txt", "md", "csv")
 
 
 @dataclass

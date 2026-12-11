@@ -65,6 +65,17 @@ native API, `AI_<n>_NAME` sets a label for logs. The model must accept images. R
 `parsextract doctor` to check every slot with one tiny synthetic image before a real run. Details,
 safety rules and migration from the old `GROQ_API_KEY`-style variables: [docs/ai-endpoints.md](docs/ai-endpoints.md).
 
+## Optional Bina OCR engine (non-commercial)
+
+```bash
+pip install -e ".[bina]"
+parsextract bina download --accept-license   # model is CC BY-NC 4.0: non-commercial use only
+parsextract process --bina                   # Bina first, Tesseract as the automatic fallback
+```
+
+Bina is off by default and never bundled. If it is missing, fails, times out, or its output is rejected by the
+validator, the run falls back to Tesseract. Details and licence terms: [docs/bina.md](docs/bina.md).
+
 ## Output (schema 1.1)
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §12. `confidence` is `null` unless the engine reports one;

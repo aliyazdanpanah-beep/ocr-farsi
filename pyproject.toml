@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "parsextract"
-version = "0.2.0"
+version = "1.0.0"
 description = "Open-source, configurable text extraction engine for Persian documents (RAG ingestion layer)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,6 +21,17 @@ dependencies = [
 ocr = ["pytesseract>=0.3.10", "pillow>=10.0", "pypdfium2>=4.30"]
 # AI providers need Pillow + pypdfium2 to render pages (HTTP uses the standard library).
 ai = ["pillow>=10.0", "pypdfium2>=4.30"]
+# Optional Bina OCR engine (ONNX Runtime, CPU). The model itself is CC BY-NC 4.0 (non-commercial) and is
+# downloaded separately: `parsextract bina download --accept-license` (see docs/bina.md).
+bina = [
+    "numpy",
+    "onnxruntime>=1.17",
+    "opencv-python-headless",
+    "rapidfuzz",
+    "huggingface_hub>=0.23",
+    "pillow>=10.0",
+    "pypdfium2>=4.30",
+]
 dev = ["pytest>=8.0", "reportlab>=4.0", "pillow>=10.0", "pypdfium2>=4.30", "pytesseract>=0.3.10"]
 
 [project.scripts]

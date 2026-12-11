@@ -2,6 +2,21 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Optional Bina 0.4 Microscopy OCR engine (`parsextract process --bina`). Non-commercial licence (CC BY-NC 4.0):
+  off by default, never bundled, licence notice printed on every use. Tesseract remains the automatic fallback when
+  Bina is unavailable, fails, times out, or its output is rejected.
+- `parsextract bina download --accept-license` (pinned, ONNX/CPU files only) and `parsextract bina check`.
+- `[ocr]` options `bina_model_dir`, `bina_reader`, `bina_single`, `bina_threads`; `PARSEXTRACT_BINA_DIR`; `bina` extra.
+- `docs/bina.md`.
+
+### Tests
+- Added `tests/unit/test_bina.py` and `tests/integration/test_cli_bina.py`; extended the init/config tests.
+
+---
+
 ## [0.2.0] - 2026-12-10
 
 ### Added

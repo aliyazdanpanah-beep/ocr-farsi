@@ -13,7 +13,7 @@ from parsextract.core.exceptions import ConfigError
 from parsextract.core.models import DocState, DocumentResult, RunSummary
 from parsextract.extractors import default_extractors
 from parsextract.lexicon import LexiconService
-from parsextract.ocr.providers import OCR_REGISTRY, build_ocr_providers
+from parsextract.ocr.providers import OCR_REGISTRY, bina_first, build_ocr_providers
 from parsextract.output.json_writer import JsonWriter
 from parsextract.pipeline.orchestrator import Orchestrator
 from parsextract.pipeline.strategy import Registry
@@ -37,6 +37,16 @@ def validate_ai_setup(config: Config) -> None:
     """When AI is enabled, every AI_<n>_* slot must be complete and safe (see core/ai_endpoints.py)."""
     if config.ai.enabled:
         validate_ai_endpoints(config.ai_endpoints, config.legacy_ai_variables)
+
+
+def enable_bina(config: Config) -> Optional[str]:
+    """Put Bina first in the OCR chain (Tesseract stays as the fallback) for `process --bina`.
+
+    Returns why Bina cannot run right now (None when it can). It is not an error: the pipeline
+    skips an unavailable engine and the run continues with Tesseract.
+    """
+    config.ocr.providers = bina_first(config.ocr.providers)
+    return OCR_REGISTRY["bina"](config).unavailable_reason()
 
 
 def default_registry(config: Config) -> Registry:

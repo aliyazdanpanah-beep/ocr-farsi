@@ -10,12 +10,13 @@ from typing import Optional, Sequence
 
 from parsextract import __version__
 from parsextract.ai.doctor import run_doctor
-from parsextract.app import run_process, validate_ai_setup, validate_provider_names
+from parsextract.app import enable_bina, run_process, validate_ai_setup, validate_provider_names
 from parsextract.cli import output
 from parsextract.core.ai_endpoints import validate_ai_endpoints
 from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
 from parsextract.core.security import redact
+from parsextract.ocr import bina_model
 from parsextract.reporting.logger import ConsoleReporter
 from parsextract.reporting.summary import load_last_run, summary_from_dict
 
@@ -23,7 +24,7 @@ EXIT_OK = 0
 EXIT_FAILED_DOCS = 1
 EXIT_USAGE = 2
 
-_GITIGNORE_LINES = [".env", "output/*", "logs/*", "lexicon/*"]
+_GITIGNORE_LINES = [".env", "output/*", "logs/*", "lexicon/*", "models/*"]
 
 _CONFIG_TEMPLATE = """\
 # ParsExtract configuration. Priority: CLI > this file > environment/.env > defaults.
@@ -41,8 +42,13 @@ max_pages = 2000
 timeout_seconds = 120
 
 [ocr]
-providers = ["tesseract"]
+providers = ["tesseract"]   # `parsextract process --bina` puts "bina" in front for one run
 dpi = 300
+# Optional Bina engine (CC BY-NC 4.0: NON-COMMERCIAL use only). Setup: docs/bina.md
+# bina_model_dir = "models/bina"
+# bina_reader = "reader.onnx"   # or "reader.int8.onnx" (faster, slightly less accurate)
+# bina_single = false           # true = main detector only (about 2x faster, weaker on tables)
+# bina_threads = 4
 
 [ai]
 enabled = false      # documents are only sent to external services when this is true
@@ -110,6 +116,11 @@ def build_parser() -> argparse.ArgumentParser:
     ai.add_argument("--ai", action="store_true", help="enable AI fallback (sends content to external services)")
     ai.add_argument("--no-ai", action="store_true", help="disable AI fallback (overrides config)")
     ai.add_argument("--ai-only", action="store_true", help="use AI providers only (skips native and OCR extraction)")
+    p_proc.add_argument(
+        "--bina",
+        action="store_true",
+        help="read scans with the Bina OCR engine first (non-commercial licence); Tesseract is the fallback",
+    )
     p_proc.add_argument("--no-lexicon", action="store_true", help="do not learn words or report lexicon coverage")
     p_proc.add_argument(
         "--spacing",
@@ -119,6 +130,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_doc = sub.add_parser("doctor", help="check the AI endpoints in .env with one tiny test image (no document data is sent)")
     p_doc.add_argument("--config", type=Path, help="path to a TOML config file")
+
+    p_bina = sub.add_parser("bina", help="set up and check the optional Bina OCR engine (non-commercial licence)")
+    bina_sub = p_bina.add_subparsers(dest="bina_command", required=True)
+    p_bdl = bina_sub.add_parser("download", help="download the pinned Bina 0.4 Microscopy model files")
+    p_bdl.add_argument("--config", type=Path, help="path to a TOML config file")
+    p_bdl.add_argument("--dir", help="target folder (default: ocr.bina_model_dir, i.e. models/bina)")
+    p_bdl.add_argument(
+        "--accept-license",
+        action="store_true",
+        help=f"confirm that you will use Bina for non-commercial purposes only ({bina_model.BINA_LICENSE})",
+    )
+    p_bck = bina_sub.add_parser("check", help="show whether Bina is ready to run")
+    p_bck.add_argument("--config", type=Path, help="path to a TOML config file")
 
     p_rep = sub.add_parser("report", help="show the summary of the last run")
     p_rep.add_argument("--config", type=Path)
@@ -180,6 +204,9 @@ def _overrides(args: argparse.Namespace) -> dict[str, dict]:
 
 
 def cmd_process(args: argparse.Namespace) -> int:
+    if args.bina and args.ai_only:
+        output.error("--bina cannot be combined with --ai-only (AI-only runs skip local OCR)")
+        return EXIT_USAGE
     try:
         config = load_config(Path.cwd(), args.config, _overrides(args))
         validate_provider_names(config)
@@ -187,6 +214,7 @@ def cmd_process(args: argparse.Namespace) -> int:
     except ConfigError as exc:
         output.error(str(exc))
         return EXIT_USAGE
+    bina_problem = enable_bina(config) if args.bina else None
 
     data_dir = config.data_path
     if not data_dir.is_dir():
@@ -197,6 +225,10 @@ def cmd_process(args: argparse.Namespace) -> int:
     reporter = ConsoleReporter(
         log_path=log_path, verbose=args.verbose, level=config.logging.level, secrets=config.secrets
     )
+    if args.bina:
+        reporter.warning(bina_model.BINA_NOTICE, event="bina_license")
+        if bina_problem:
+            reporter.warning(f"Bina is not available ({bina_problem}); using Tesseract instead.", event="bina_unavailable")
     if config.ai.enabled:
         targets = ", ".join(f"{e.name} ({e.host}, {e.model})" for e in config.ai_endpoints) or "no endpoint configured"
         reporter.warning(
@@ -234,6 +266,40 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return EXIT_FAILED_DOCS if any(c.level == "fail" for c in checks) else EXIT_OK
 
 
+def cmd_bina(args: argparse.Namespace) -> int:
+    try:
+        config = load_config(Path.cwd(), args.config)
+    except ConfigError as exc:
+        output.error(str(exc))
+        return EXIT_USAGE
+    model_dir = config.bina_model_path
+    if args.bina_command == "download":
+        if args.dir:
+            model_dir = Path(args.dir).expanduser()
+            model_dir = model_dir if model_dir.is_absolute() else Path.cwd() / model_dir
+        output.echo(bina_model.BINA_NOTICE)
+        if not args.accept_license:
+            output.error("re-run with --accept-license to confirm you will use Bina for non-commercial purposes only")
+            return EXIT_USAGE
+        output.echo(f"Downloading {bina_model.BINA_REPO_ID} (revision {bina_model.BINA_REVISION[:7]}) into {model_dir} ...")
+        try:
+            bina_model.download_model(model_dir)
+        except ConfigError as exc:
+            output.error(str(exc))
+            return EXIT_FAILED_DOCS
+        output.echo("Done. Use it with: parsextract process --bina")
+        return EXIT_OK
+    # check
+    ready, reason = bina_model.describe_status(model_dir, config.ocr.bina_reader)
+    output.echo(bina_model.BINA_NOTICE)
+    if ready:
+        output.echo(f"[OK]   Bina is ready ({model_dir}, {config.ocr.bina_reader}). Use: parsextract process --bina")
+        return EXIT_OK
+    output.echo(f"[FAIL] Bina is not ready: {reason}")
+    output.echo("       `process --bina` still works: it falls back to Tesseract.")
+    return EXIT_FAILED_DOCS
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     try:
         config = load_config(Path.cwd(), args.config, {"paths": {"logs_dir": args.logs_dir}} if args.logs_dir else None)
@@ -255,7 +321,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except (AttributeError, ValueError):
             pass
     args = build_parser().parse_args(argv)
-    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report, "doctor": cmd_doctor}
+    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report, "doctor": cmd_doctor, "bina": cmd_bina}
     return handlers[args.command](args)
 
 

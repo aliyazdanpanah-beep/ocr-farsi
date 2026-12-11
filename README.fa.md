@@ -41,6 +41,17 @@ AI fallback به‌طور پیش‌فرض **خاموش** است. فقط با `--
 OpenAI دارد کار می‌کند و ترتیب شماره‌ها همان ترتیب fallback است. با `parsextract doctor` پیش از اجرای واقعی همه‌ی اسلات‌ها
 آزمایش می‌شوند. جزئیات: [docs/ai-endpoints.md](docs/ai-endpoints.md). کلیدها از لاگ‌ها حذف می‌شوند.
 
+## موتور OCR اختیاری بینا (فقط غیرتجاری)
+
+```bash
+pip install -e ".[bina]"
+parsextract bina download --accept-license   # مجوز مدل CC BY-NC 4.0 است: فقط استفاده‌ی غیرتجاری
+parsextract process --bina                   # ابتدا بینا؛ در صورت شکست، خودکار Tesseract
+```
+
+بینا به‌صورت پیش‌فرض خاموش است و همراه پروژه توزیع نمی‌شود. اگر نصب نباشد، خطا بدهد، timeout بخورد یا خروجی‌اش
+توسط validator رد شود، پردازش با Tesseract ادامه پیدا می‌کند. جزئیات و شرایط مجوز: [docs/bina.md](docs/bina.md).
+
 ## تنظیمات
 
 اولویت: آرگومان CLI ← `config/parsextract.toml` ← متغیرهای محیطی/.env ← پیش‌فرض.

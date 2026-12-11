@@ -24,7 +24,7 @@ def test_init_creates_structure_and_is_idempotent(cwd, capsys):
     for rel in ("data", "output", "logs", "config/parsextract.toml", ".env.example"):
         assert (cwd / rel).exists()
     gitignore = (cwd / ".gitignore").read_text()
-    assert ".env" in gitignore.splitlines()
+    assert ".env" in gitignore.splitlines() and "models/*" in gitignore.splitlines()
     first = capsys.readouterr().out
     assert "Created" in first
     assert main(["init"]) == EXIT_OK
@@ -45,6 +45,7 @@ def test_generated_config_is_loadable(cwd):
     main(["init"])
     cfg = load_config(cwd, environ={})
     assert cfg.ai.enabled is False and cfg.paths.data_dir == "data"
+    assert cfg.ocr.providers == ["tesseract"] and cfg.ocr.bina_reader == "reader.onnx"  # Bina stays opt-in
 
 
 def test_process_success_exit_code_and_output(cwd, capsys):

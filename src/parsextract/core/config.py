@@ -15,6 +15,7 @@ from typing import Any, Mapping, Optional
 
 from parsextract.core.ai_endpoints import AIEndpoint, legacy_ai_variables, parse_ai_endpoints
 from parsextract.core.exceptions import ConfigError
+from parsextract.ocr.bina_model import READERS as BINA_READERS
 
 
 @dataclass
@@ -37,6 +38,12 @@ class OCRConfig:
     providers: list[str] = field(default_factory=lambda: ["tesseract"])
     dpi: int = 300
     compute_confidence: bool = False
+    # Bina 0.4 Microscopy (optional, CC BY-NC 4.0: non-commercial use only). Used when "bina" is in
+    # `providers` or `--bina` is given; see docs/bina.md.
+    bina_model_dir: str = "models/bina"
+    bina_reader: str = "reader.onnx"  # or reader.int8.onnx (faster, slightly less accurate)
+    bina_single: bool = False  # main detector only: about 2x faster, weaker on tables
+    bina_threads: int = 4
 
 
 @dataclass
@@ -117,6 +124,10 @@ class Config:
         return self._resolve(self.paths.logs_dir)
 
     @property
+    def bina_model_path(self) -> Path:
+        return self._resolve(self.ocr.bina_model_dir)
+
+    @property
     def lexicon_path(self) -> Path:
         return self._resolve(self.lexicon.path)
 
@@ -137,6 +148,7 @@ _ENV_MAP: dict[str, tuple[str, str, type]] = {
     "PARSEXTRACT_LOG_LEVEL": ("logging", "level", str),
     "PARSEXTRACT_AI_ENABLED": ("ai", "enabled", bool),
     "PARSEXTRACT_SPACING": ("normalize", "spacing", str),
+    "PARSEXTRACT_BINA_DIR": ("ocr", "bina_model_dir", str),
 }
 
 _REMOVED_OPTIONS = {
@@ -286,6 +298,7 @@ def _validate(config: Config) -> None:
         "ocr.dpi": config.ocr.dpi,
         "ai.max_pages": config.ai.max_pages,  # 0 would switch AI off silently; use ai.enabled instead
         "ai.max_tokens": config.ai.max_tokens,
+        "ocr.bina_threads": config.ocr.bina_threads,
     }
     for name, number in positive.items():
         if number <= 0:
@@ -299,6 +312,10 @@ def _validate(config: Config) -> None:
     for name, number in non_negative.items():
         if number < 0:
             raise ConfigError(f"{name} must not be negative, got {number!r}")
+    if config.ocr.bina_reader not in BINA_READERS:
+        raise ConfigError(f"ocr.bina_reader must be one of {', '.join(BINA_READERS)}, got {config.ocr.bina_reader!r}")
+    if not config.ocr.bina_model_dir.strip():
+        raise ConfigError("ocr.bina_model_dir must not be empty")
     if not 0.0 <= config.ai.temperature <= 2.0:
         raise ConfigError(f"ai.temperature must be between 0 and 2, got {config.ai.temperature!r}")
     if config.normalize.spacing not in SPACING_MODES:

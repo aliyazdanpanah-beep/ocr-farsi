@@ -112,7 +112,7 @@ parsextract/
 │   │   └── image.py           # تصویر → ارجاع به OCR
 │   ├── ocr/
 │   │   ├── base.py
-│   │   └── providers/         # tesseract, easyocr, paddleocr, ...
+│   │   └── providers/         # tesseract, bina (opt-in, CC BY-NC), easyocr, paddleocr, ...
 │   ├── ai/
 │   │   ├── base.py
 │   │   └── providers/         # openai_provider.py, gemini_provider.py

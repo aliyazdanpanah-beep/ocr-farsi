@@ -23,3 +23,6 @@ dist/
 #  edditor
 .vscode/
 .vscode
+
+#  Downloaded ocr models
+models/

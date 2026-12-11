@@ -11,7 +11,7 @@ from typing import Optional, Sequence
 from parsextract import __version__
 from parsextract.ai.doctor import run_doctor
 from parsextract.app import enable_bina, run_process, validate_ai_setup, validate_provider_names
-from parsextract.cli import output
+from parsextract.cli import ai_setup, output
 from parsextract.core.ai_endpoints import validate_ai_endpoints
 from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
@@ -23,6 +23,7 @@ from parsextract.reporting.summary import load_last_run, summary_from_dict
 EXIT_OK = 0
 EXIT_FAILED_DOCS = 1
 EXIT_USAGE = 2
+EXIT_INTERRUPTED = 130  # same as a shell reports for Ctrl+C
 
 _GITIGNORE_LINES = [".env", "output/*", "logs/*", "lexicon/*", "models/*"]
 
@@ -143,6 +144,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_bck = bina_sub.add_parser("check", help="show whether Bina is ready to run")
     p_bck.add_argument("--config", type=Path, help="path to a TOML config file")
+
+    p_ai = sub.add_parser("ai", help="set up AI endpoints (the AI_<n>_* variables in .env)")
+    ai_sub = p_ai.add_subparsers(dest="ai_command", required=True)
+    ai_sub.add_parser(
+        "setup",
+        help="interactive wizard: add an AI endpoint to .env (the key is typed hidden)",
+        description=(
+            "Interactive wizard. Asks for API key (hidden), base URL, model name, API style and an optional name, "
+            "then adds them to .env as the next free AI_<n>_* slot. Existing endpoints are never changed. "
+            "Needs a terminal; for CI or scripts edit .env by hand (see docs/ai-endpoints.md)."
+        ),
+    )
 
     p_rep = sub.add_parser("report", help="show the summary of the last run")
     p_rep.add_argument("--config", type=Path)
@@ -300,6 +313,21 @@ def cmd_bina(args: argparse.Namespace) -> int:
     return EXIT_FAILED_DOCS
 
 
+def cmd_ai(args: argparse.Namespace) -> int:
+    # Only `ai setup` exists. The wizard collects values; validation, the .env format and the
+    # connection test are the existing ones (core/ai_endpoints.py, core/env_file.py, ai/doctor.py).
+    try:
+        result = ai_setup.run_ai_setup(ai_setup.Terminal(), Path.cwd())
+    except (KeyboardInterrupt, EOFError):
+        output.echo()
+        output.echo("Cancelled. .env was not changed.")
+        return EXIT_INTERRUPTED
+    except ConfigError as exc:
+        output.error(str(exc))
+        return EXIT_USAGE
+    return EXIT_FAILED_DOCS if result.tested and not result.test_ok else EXIT_OK
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     try:
         config = load_config(Path.cwd(), args.config, {"paths": {"logs_dir": args.logs_dir}} if args.logs_dir else None)
@@ -321,7 +349,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         except (AttributeError, ValueError):
             pass
     args = build_parser().parse_args(argv)
-    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report, "doctor": cmd_doctor, "bina": cmd_bina}
+    handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report, "doctor": cmd_doctor, "bina": cmd_bina, "ai": cmd_ai}
     return handlers[args.command](args)
 
 

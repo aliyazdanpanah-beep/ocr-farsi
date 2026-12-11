@@ -65,6 +65,20 @@ native API, `AI_<n>_NAME` sets a label for logs. The model must accept images. R
 `parsextract doctor` to check every slot with one tiny synthetic image before a real run. Details,
 safety rules and migration from the old `GROQ_API_KEY`-style variables: [docs/ai-endpoints.md](docs/ai-endpoints.md).
 
+#### Interactive setup
+
+```bash
+parsextract ai setup
+```
+
+A short wizard asks for the API key (typed hidden), base URL, model name, API style (`openai` or `gemini`) and an
+optional name, shows a summary (the key is masked) and, after you confirm, adds the endpoint to `.env` using the
+same `AI_<n>_*` variables as above. It never changes or replaces existing slots: the new endpoint takes the next
+free slot, so the fallback order stays as it was. Comments and unrelated variables in `.env` are preserved, and the
+file is written atomically with owner-only permissions where the OS supports it. Afterwards it can run the
+`doctor` check for the new endpoint only (synthetic image, no document data). The wizard needs a terminal; in CI or
+scripts keep configuring `.env` by hand, which remains fully supported. Never pass keys as command-line arguments.
+
 ## Optional Bina OCR engine (non-commercial)
 
 ```bash

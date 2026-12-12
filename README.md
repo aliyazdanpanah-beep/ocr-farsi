@@ -3,7 +3,7 @@
 Open-source, configurable text extraction for **Persian documents**, built as the first
 ingestion layer of RAG pipelines. Drop files in `data/`, get one structured JSON per file in `output/`.
 
-> Status: v0.1 (MVP in progress). Persian guide: [README.fa.md](README.fa.md).
+> Status: v1.1.0. Persian guide: [README.fa.md](README.fa.md).
 > Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## How it works
@@ -22,14 +22,49 @@ Supported now: PDF (text and scanned), DOCX, XLSX, PPTX, TXT, MD, CSV, and image
   `meta.tables`) and speaker notes in `meta.notes`. Slide numbers, dates and footers are skipped. Slides made
   only of pictures have no text (OCR for presentations is not supported). Legacy `.ppt` is not supported.
 
+## Installation
+
+Base install (native extraction for PDF/DOCX/XLSX/PPTX/TXT/MD/CSV):
+
+```bash
+pip install parsextract
+```
+
+Optional extras:
+
+```bash
+pip install "parsextract[ocr]"   # local OCR (pytesseract, Pillow, pypdfium2)
+pip install "parsextract[ai]"    # page rendering for AI providers (Pillow, pypdfium2)
+pip install "parsextract[bina]"  # optional Bina OCR engine (ONNX Runtime + model download step)
+```
+
+Notes:
+- `ocr` installs Python packages only. The **Tesseract** binary and Persian language data (`fas`) must be installed separately on the system (see [Installing Tesseract](#installing-tesseract-for-local-ocr)).
+- `ai` does not enable AI by itself; AI fallback is off by default and only runs when you enable it.
+- `bina` installs Python dependencies only. The Bina model files are downloaded separately and are **CC BY-NC 4.0 (non-commercial use only)** (see [Optional Bina OCR engine](#optional-bina-ocr-engine-non-commercial)).
+
 ## Quick start
 
 ```bash
-pip install -e ".[ocr]"        # OCR also needs the Tesseract binary + `fas` language data
+pip install parsextract
 parsextract init
+
+# verify your environment (optional but useful)
+parsextract --version
+
+# put files in data/, then process
 cp your-files/* data/
-parsextract process            # add --ai to enable AI fallback, -v for details
+parsextract process
 parsextract report
+```
+
+Common options:
+
+```bash
+parsextract process -v                       # verbose details
+parsextract process --spacing rules          # off | rules | segment (default: rules)
+parsextract process --bina                   # optional Bina OCR (after setup)
+parsextract process --ai                     # enable AI fallback (sends pages to configured endpoints)
 ```
 
 Persian spacing normalisation is controlled by `[normalize] spacing` in the config or
@@ -42,7 +77,7 @@ keeps the previous behaviour. Every page preserves its pre-normalisation text in
 AI fallback is **off by default**. With `--ai` (or `ai.enabled = true`) pages that local
 extraction cannot read are sent to the AI endpoints you declared in `.env`. Every send is logged
 (without content). Endpoints (URL, API key, model) live only in `.env` / environment variables;
-keys are redacted from logs.
+keys are redacted from logs. Only enable AI for documents you are allowed to share with the configured provider.
 
 ### AI endpoints
 
@@ -82,8 +117,9 @@ scripts keep configuring `.env` by hand, which remains fully supported. Never pa
 ## Optional Bina OCR engine (non-commercial)
 
 ```bash
-pip install -e ".[bina]"
+pip install "parsextract[bina]"
 parsextract bina download --accept-license   # model is CC BY-NC 4.0: non-commercial use only
+parsextract bina check
 parsextract process --bina                   # Bina first, Tesseract as the automatic fallback
 ```
 
@@ -123,7 +159,7 @@ All AI endpoint styles are tested with mocks; no network or API key is needed.
 ## Installing Tesseract (for local OCR)
 
 Scanned PDFs and images are read with [Tesseract](https://github.com/tesseract-ocr/tesseract).
-ParsExtract needs two things on your machine, in addition to `pip install -e ".[ocr]"`:
+ParsExtract needs two things on your machine, in addition to `pip install "parsextract[ocr]"`:
 
 1. the **`tesseract` program**, reachable on your `PATH`
 2. the **Persian language data** (`fas`). English (`eng`) is optional but useful for mixed documents.
@@ -171,7 +207,7 @@ tesseract --list-langs
 The list must contain `fas` (and `eng` if you installed it). Then:
 
 ```bash
-pip install -e ".[ocr]"
+pip install "parsextract[ocr]"
 parsextract init
 # put a scanned PDF or an image into data/
 parsextract process -v
@@ -189,14 +225,14 @@ In the summary, a scanned file should show `OCR: 1`.
    (slower, usually more accurate) and copy it into that folder (you may need `sudo` / administrator rights).
 3. Run `tesseract --list-langs` again to confirm `fas` appears.
 
-### Troubleshooting
+## Troubleshooting
 
-| Message from ParsExtract | Meaning and fix |
+| Symptom | Meaning and fix |
 |---|---|
 | `tesseract binary not found on PATH` | Tesseract is not installed or its folder is not in `PATH`. Reinstall, fix `PATH`, open a new terminal. |
-| `missing tesseract language data: fas` | The program is installed but Persian data is not. Install the `fas` package or add `fas.traineddata` as above. |
-| `pytesseract is not installed` | Run `pip install -e ".[ocr]"`. |
+| `missing tesseract language data: fas` | The program is installed but Persian data is missing. Install the `fas` package or add `fas.traineddata` as above. |
+| `pytesseract is not installed` | Run `pip install "parsextract[ocr]"`. |
 | OCR is skipped and the document goes to the next stage | Run `parsextract process -v` to see the reason for each stage. |
-
----
-
+| `Bina is not ready ...` / Bina falls back to Tesseract | Run `parsextract bina check`, then `parsextract bina download --accept-license` if needed. |
+| AI fallback does nothing | AI is off by default. Configure endpoints in `.env` and run with `--ai` (or set `ai.enabled = true`). |
+| `AI slot ... is incomplete` | Check the named `AI_<n>_*` variables in `.env`, or run `parsextract ai setup`. |

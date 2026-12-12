@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ocr-farsi"
-version = "1.1.0"
+version = "1.1.1"
 description = "Open-source, configurable text extraction engine for Persian documents (RAG ingestion layer)"
 readme = "README.md"
 requires-python = ">=3.11"

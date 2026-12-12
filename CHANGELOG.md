@@ -2,7 +2,7 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
-## [1.1.0] - 2026-12-12
+## [1.1.1] - 2026-12-12
 
 ### Changed
 - Renamed the PyPI distribution package from `parsextract` to `ocr-farsi`.

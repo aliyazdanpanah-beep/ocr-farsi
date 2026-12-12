@@ -2,7 +2,7 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
-## [Unreleased]
+## [1.1.0]
 
 ### Added
 - Added `parsextract ai setup`, an interactive wizard that adds one AI endpoint to `.env`: API key (hidden), base URL, model name, API style (`openai` | `gemini`) and an optional provider name, with a masked summary and a confirmation before anything is written.

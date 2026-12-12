@@ -1,3 +1,9 @@
+[![PyPI version](https://img.shields.io/pypi/v/ocr-farsi)](https://pypi.org/project/ocr-farsi/)
+[![Python versions](https://img.shields.io/pypi/pyversions/ocr-farsi)](https://pypi.org/project/ocr-farsi/)
+[![Downloads](https://img.shields.io/pypi/dm/ocr-farsi)](https://pypi.org/project/ocr-farsi/)
+
+[![PyPI Deployment](https://img.shields.io/badge/PyPI-Deployed-success)](https://github.com/aliyazdanpanah-beep/ocr-farsi/deployments/activity_log?environments_filter=pypi)
+
 # ParsExtract
 
 Open-source, configurable text extraction for **Persian documents**, built as the first

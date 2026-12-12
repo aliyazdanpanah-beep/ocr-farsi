@@ -26,15 +26,15 @@
 نصب پایه (استخراج مستقیم PDF/DOCX/XLSX/PPTX/TXT/MD/CSV):
 
 ```bash
-pip install parsextract
+pip install ocr-farsi
 ```
 
 اکسترای اختیاری:
 
 ```bash
-pip install "parsextract[ocr]"   # OCR محلی (pytesseract، Pillow، pypdfium2)
-pip install "parsextract[ai]"    # رندر صفحه برای providerهای AI (Pillow، pypdfium2)
-pip install "parsextract[bina]"  # موتور اختیاری Bina (ONNX Runtime + مرحلهٔ جداگانهٔ دانلود مدل)
+pip install "ocr-farsi[ocr]"   # OCR محلی (pytesseract، Pillow، pypdfium2)
+pip install "ocr-farsi[ai]"    # رندر صفحه برای providerهای AI (Pillow، pypdfium2)
+pip install "ocr-farsi[bina]"  # موتور اختیاری Bina (ONNX Runtime + مرحلهٔ جداگانهٔ دانلود مدل)
 ```
 
 نکته‌ها:
@@ -45,7 +45,7 @@ pip install "parsextract[bina]"  # موتور اختیاری Bina (ONNX Runtime 
 ## شروع سریع
 
 ```bash
-pip install parsextract
+pip install ocr-farsi
 parsextract init
 
 # بررسی نسخه/محیط (اختیاری)
@@ -113,7 +113,7 @@ parsextract ai setup
 ## موتور OCR اختیاری Bina (فقط غیرتجاری)
 
 ```bash
-pip install "parsextract[bina]"
+pip install "ocr-farsi[bina]"
 parsextract bina download --accept-license   # مجوز مدل CC BY-NC 4.0 است: فقط استفادهٔ غیرتجاری
 parsextract bina check
 parsextract process --bina                   # ابتدا Bina؛ در صورت شکست، خودکار Tesseract
@@ -152,7 +152,7 @@ pytest
 ## نصب Tesseract (برای OCR محلی)
 
 PDFهای اسکن‌شده و تصویرها با [Tesseract](https://github.com/tesseract-ocr/tesseract) خوانده می‌شوند.
-علاوه بر `pip install "parsextract[ocr]"` دو چیز باید روی سیستم باشد:
+علاوه بر `pip install "ocr-farsi[ocr]"` دو چیز باید روی سیستم باشد:
 
 ۱. برنامهٔ **`tesseract`** که در `PATH` پیدا شود
 ۲. **دادهٔ زبان فارسی** (`fas`). انگلیسی (`eng`) اختیاری است و برای اسناد ترکیبی مفید است.
@@ -200,7 +200,7 @@ tesseract --list-langs
 در فهرست باید `fas` باشد (و اگر نصب کرده‌اید `eng`). بعد:
 
 ```bash
-pip install "parsextract[ocr]"
+pip install "ocr-farsi[ocr]"
 parsextract init
 # یک PDF اسکن‌شده یا تصویر را در data/ بگذارید
 parsextract process -v
@@ -224,7 +224,7 @@ parsextract process -v
 |---|---|
 | `tesseract binary not found on PATH` | Tesseract نصب نیست یا پوشه‌اش در `PATH` نیست. دوباره نصب کنید، `PATH` را درست کنید و ترمینال جدید باز کنید. |
 | `missing tesseract language data: fas` | برنامه نصب است ولی دادهٔ فارسی نیست. بستهٔ `fas` را نصب کنید یا `fas.traineddata` را دستی اضافه کنید. |
-| `pytesseract is not installed` | دستور `pip install "parsextract[ocr]"` را اجرا کنید. |
+| `pytesseract is not installed` | دستور `pip install "ocr-farsi[ocr]"` را اجرا کنید. |
 | OCR رد می‌شود و سند به مرحلهٔ بعد می‌رود | با `parsextract process -v` دلیل هر مرحله را ببینید. |
 | `Bina is not ready ...` / بازگشت به Tesseract | `parsextract bina check` را بزنید؛ در صورت نیاز `parsextract bina download --accept-license`. |
 | fallback هوش مصنوعی اجرا نمی‌شود | AI پیش‌فرض خاموش است. endpointها را در `.env` تنظیم کنید و با `--ai` اجرا کنید (یا `ai.enabled = true`). |

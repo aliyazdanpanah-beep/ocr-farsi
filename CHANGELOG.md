@@ -4,6 +4,14 @@ All notable changes to ParsExtract will be documented in this file.
 
 ## [1.1.0] - 2026-12-12
 
+### Changed
+- Renamed the PyPI distribution package from `parsextract` to `ocr-farsi`.
+- Updated installation commands to use `pip install ocr-farsi`.
+- Kept the Python package name and CLI command as `parsextract`.
+
+
+## [1.1.0] - 2026-12-12
+
 ### Added
 - Added `parsextract ai setup`, an interactive wizard that adds one AI endpoint to `.env`: API key (hidden), base URL, model name, API style (`openai` | `gemini`) and an optional provider name, with a masked summary and a confirmation before anything is written.
 - The wizard writes the existing `AI_<n>_BASE_URL`, `AI_<n>_API_KEY`, `AI_<n>_MODEL`, `AI_<n>_STYLE` and `AI_<n>_NAME` variables into the next free slot; existing slots, their fallback order, comments and unrelated variables are preserved. `.env` is written atomically with owner-only permissions where supported.

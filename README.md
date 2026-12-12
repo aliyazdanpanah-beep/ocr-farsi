@@ -27,15 +27,15 @@ Supported now: PDF (text and scanned), DOCX, XLSX, PPTX, TXT, MD, CSV, and image
 Base install (native extraction for PDF/DOCX/XLSX/PPTX/TXT/MD/CSV):
 
 ```bash
-pip install parsextract
+pip install ocr-farsi
 ```
 
 Optional extras:
 
 ```bash
-pip install "parsextract[ocr]"   # local OCR (pytesseract, Pillow, pypdfium2)
-pip install "parsextract[ai]"    # page rendering for AI providers (Pillow, pypdfium2)
-pip install "parsextract[bina]"  # optional Bina OCR engine (ONNX Runtime + model download step)
+pip install "ocr-farsi[ocr]"   # local OCR (pytesseract, Pillow, pypdfium2)
+pip install "ocr-farsi[ai]"    # page rendering for AI providers (Pillow, pypdfium2)
+pip install "ocr-farsi[bina]"  # optional Bina OCR engine (ONNX Runtime + model download step)
 ```
 
 Notes:
@@ -46,7 +46,7 @@ Notes:
 ## Quick start
 
 ```bash
-pip install parsextract
+pip install ocr-farsi
 parsextract init
 
 # verify your environment (optional but useful)
@@ -117,7 +117,7 @@ scripts keep configuring `.env` by hand, which remains fully supported. Never pa
 ## Optional Bina OCR engine (non-commercial)
 
 ```bash
-pip install "parsextract[bina]"
+pip install "ocr-farsi[bina]"
 parsextract bina download --accept-license   # model is CC BY-NC 4.0: non-commercial use only
 parsextract bina check
 parsextract process --bina                   # Bina first, Tesseract as the automatic fallback
@@ -159,7 +159,7 @@ All AI endpoint styles are tested with mocks; no network or API key is needed.
 ## Installing Tesseract (for local OCR)
 
 Scanned PDFs and images are read with [Tesseract](https://github.com/tesseract-ocr/tesseract).
-ParsExtract needs two things on your machine, in addition to `pip install "parsextract[ocr]"`:
+ParsExtract needs two things on your machine, in addition to `pip install "ocr-farsi[ocr]"`:
 
 1. the **`tesseract` program**, reachable on your `PATH`
 2. the **Persian language data** (`fas`). English (`eng`) is optional but useful for mixed documents.
@@ -207,7 +207,7 @@ tesseract --list-langs
 The list must contain `fas` (and `eng` if you installed it). Then:
 
 ```bash
-pip install "parsextract[ocr]"
+pip install "ocr-farsi[ocr]"
 parsextract init
 # put a scanned PDF or an image into data/
 parsextract process -v
@@ -231,7 +231,7 @@ In the summary, a scanned file should show `OCR: 1`.
 |---|---|
 | `tesseract binary not found on PATH` | Tesseract is not installed or its folder is not in `PATH`. Reinstall, fix `PATH`, open a new terminal. |
 | `missing tesseract language data: fas` | The program is installed but Persian data is missing. Install the `fas` package or add `fas.traineddata` as above. |
-| `pytesseract is not installed` | Run `pip install "parsextract[ocr]"`. |
+| `pytesseract is not installed` | Run `pip install "ocr-farsi[ocr]"`. |
 | OCR is skipped and the document goes to the next stage | Run `parsextract process -v` to see the reason for each stage. |
 | `Bina is not ready ...` / Bina falls back to Tesseract | Run `parsextract bina check`, then `parsextract bina download --accept-license` if needed. |
 | AI fallback does nothing | AI is off by default. Configure endpoints in `.env` and run with `--ai` (or set `ai.enabled = true`). |

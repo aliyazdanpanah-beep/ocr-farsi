@@ -242,7 +242,7 @@ def test_report_without_previous_run(cwd, capsys):
 def test_version_flag(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
-    assert exc.value.code == 0 and "parsextract 1.0.0" in capsys.readouterr().out
+    assert exc.value.code == 0 and "parsextract 1.1.0" in capsys.readouterr().out
 
 
 def test_persian_file_names_work(cwd, capsys):

@@ -1,6 +1,6 @@
 # Contributing to ParsExtract
 
-Thanks for helping! ParsExtract extracts text from Persian documents (PDF, DOCX, XLSX, TXT, MD,
+Thanks for helping! ParsExtract extracts text from Persian documents (PDF, DOCX, XLSX, PPTX, TXT, MD,
 CSV, images) for RAG pipelines. Small, focused contributions are very welcome, and you do not
 need to know the whole codebase to help.
 
@@ -20,14 +20,22 @@ needed if you want to try real OCR yourself (`pip install -e ".[ocr]"`).
 
 ## Where things live
 
-| Area | Folder |
+| Area | Folder / file |
 |---|---|
-| Native readers (PDF, DOCX, XLSX, text, image) | `src/parsextract/extractors/` |
-| OCR and AI providers | `src/parsextract/ocr/`, `src/parsextract/ai/` |
-| Persian normalisation, built-in word list | `src/parsextract/normalize/` |
+| CLI commands | `src/parsextract/cli/` (`commands.py`, `ai_setup.py`) |
+| Application wiring / run flow | `src/parsextract/app.py`, `src/parsextract/pipeline/` |
+| Config / env / security | `src/parsextract/core/` |
+| Native extractors (PDF, DOCX, XLSX, PPTX, text, image) | `src/parsextract/extractors/` |
+| OCR providers (Tesseract, Bina) | `src/parsextract/ocr/` |
+| AI provider styles / doctor | `src/parsextract/ai/` |
+| Persian normalisation, built-in word list | `src/parsextract/normalize/`, `src/parsextract/core/persian_normalizer.py` |
 | Validation (`text_sanity`, quality score) | `src/parsextract/validation/` |
 | Learned dictionary and coverage percentage | `src/parsextract/lexicon/` |
-| Pipeline, JSON output, terminal summary | `pipeline/`, `output/`, `reporting/` |
+| JSON output / schema | `src/parsextract/output/` |
+| Terminal/reporting/log summary | `src/parsextract/reporting/` |
+| File discovery / type detection | `src/parsextract/scanner/` |
+| Tests | `tests/` |
+| Docs | `docs/`, `README.md`, `README.fa.md` |
 
 Design overview: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -45,7 +53,7 @@ Match the style of the surrounding code (type hints, `from __future__ import ann
 ## Rules that matter for this project
 
 - **Privacy.** This tool processes private documents. Never put real documents, extracted text,
-  API keys, `.env`, `data/`, `output/`, `logs/` or `lexicon/*.sqlite` in an issue or a PR. Use
+  API keys, `.env`, `data/`, `output/`, `logs/`, `models/` or `lexicon/*.sqlite` in an issue or a PR. Use
   small synthetic samples, and redact logs before pasting them.
 - **Persian details.** Use Persian **ی** and **ک** (not Arabic ي ك), keep ZWNJ (نیم‌فاصله, U+200C)
   where it belongs, and check RTL text in both reading and logical order.

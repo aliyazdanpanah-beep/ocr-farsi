@@ -2,12 +2,12 @@
 
 ## Supported versions
 
-ParsExtract is pre-1.0. Only the latest release on `main` receives security fixes.
+ParsExtract is currently released as v1.1.x. Security fixes are provided for the latest release line only.
 
 | Version | Supported |
 |---|---|
-| latest `0.x` | ✅ |
-| older | ❌ |
+| `1.1.x` (latest) | Yes |
+| `< 1.1.0` | No |
 
 ## Reporting a vulnerability
 
@@ -18,15 +18,10 @@ Include what you found, the steps or a small *synthetic* file that reproduces it
 (`parsextract --version`), your Python version and OS, and the impact you expect.
 Do not send real documents, real API keys or other people's data.
 
-What to expect (a volunteer-run project, so these are targets, not guarantees):
-
-- acknowledgement within **<5> days**
-- a first assessment within **<14> days**
-- a fix or a mitigation plan for confirmed issues as soon as practical, and public credit
-  in the release notes if you want it
-
 If you cannot use GitHub's private reporting, open an issue that says only "I have a security
 report, please contact me" (no details) and we will arrange a private channel.
+
+This is a volunteer-run project. Reports will be reviewed on a best-effort basis; please do not assume specific response or fix timelines.
 
 ## What is in scope
 
@@ -39,11 +34,11 @@ report, please contact me" (no details) and we will arrange a private channel.
 
 ## What is out of scope
 
-- Vulnerabilities in third-party libraries (`pypdf`, `python-docx`, `openpyxl`, Pillow, Tesseract…):
+- Vulnerabilities in third-party libraries (`pypdf`, `python-docx`, `openpyxl`, Pillow, Tesseract, ONNX Runtime, etc.):
   report them upstream. We track them with Dependabot and update when a fixed version exists.
 - Content that the user chose to send to an AI provider with `--ai` / `ai.enabled = true`
   (see below), and the providers' own security or privacy practices
-- Committing your own `.env`, `data/`, `output/` or dictionary file to a public repository
+- Committing your own `.env`, `data/`, `output/`, `models/` or dictionary file to a public repository
 - Quality problems in extracted text (wrong OCR, missing words) — these are normal bugs
 
 ## Notes for users
@@ -52,7 +47,7 @@ report, please contact me" (no details) and we will arrange a private channel.
   could not read are sent to the providers you configured. Do not enable it for documents you are
   not allowed to share with those providers. Every send is logged without its content.
 - **Keep secrets out of git.** API keys and model names live only in `.env` or environment variables.
-  `.env`, `data/`, `output/`, `logs/` and `lexicon/` are git-ignored; keep it that way.
+  `.env`, `data/`, `output/`, `logs/`, `lexicon/` and `models/` are git-ignored; keep it that way.
 - **The learned dictionary is private data.** `lexicon/lexicon.sqlite` is built from the words of
   your own documents. Treat it like your documents: do not publish or share it.
 - **Treat extracted text as untrusted.** A document can contain text written to manipulate an AI
@@ -72,6 +67,9 @@ report, please contact me" (no details) and we will arrange a private channel.
 آسیب‌پذیری را **علنی** گزارش نکنید. از تب **Security ← Report a vulnerability** در همین ریپو
 گزارش خصوصی بفرستید و یک نمونهٔ **ساختگی** برای بازتولید پیوست کنید. سند واقعی، کلید API یا داده‌های
 دیگران نفرستید.
-حالت AI به‌طور پیش‌فرض خاموش است و با روشن کردنش تصویر صفحه‌های خوانده‌نشده برای ارائه‌دهندهٔ
-انتخابی شما ارسال می‌شود. فایل `lexicon/lexicon.sqlite` از واژه‌های اسناد خودتان ساخته می‌شود و
-خصوصی است.
+این پروژه به‌صورت داوطلبانه نگه‌داری می‌شود و بررسی گزارش‌ها best-effort انجام می‌شود.
+
+- پشتیبانی امنیتی فقط برای آخرین نسخهٔ منتشرشده (`1.1.x`) انجام می‌شود.
+- مسیر AI به‌طور پیش‌فرض خاموش است و با روشن کردنش تصویر صفحه‌های خوانده‌نشده برای ارائه‌دهندهٔ
+  انتخابی شما ارسال می‌شود.
+- فایل‌های `lexicon/lexicon.sqlite` و محتوای `models/` می‌توانند داده/دارایی خصوصی باشند و نباید commit شوند.

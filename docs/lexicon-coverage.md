@@ -1,106 +1,78 @@
-# فرهنگ‌لغت خودآموز و درصد پوشش واژگان برای اعتبارسنجی
+# Lexicon coverage (v1.1.0)
 
-تاریخ: ۲۰۲۶-۱۱-۲۷  
-برنچ: `feat/lexicon-coverage` (از `main` بعد از ادغام PR #2)
+ParsExtract can build a local Persian lexicon from trusted native documents and report lexical coverage for other extracted documents.
 
-این سند توضیح می‌دهد این PR چه کاری می‌کند، چرا آن‌طور طراحی شد، و کجا هنوز قابل اتکا نیست.
+This feature is implemented in `src/parsextract/lexicon/` and is enabled by default.
 
----
+## What it does
 
-## خلاصه
+1. Learns Persian words from natively extracted documents in configured formats (default: `docx`, `xlsx`, `txt`, `md`).
+2. Stores the lexicon in a local SQLite database (`lexicon/lexicon.sqlite` by default).
+3. For evaluated documents (e.g. scanned PDF/image/AI output), reports:
+   - lexical coverage (`known_tokens / total_tokens`, 0..1 or `null`)
+   - unknown token sample
+   - foreign-letter ratio
+   - reliability note/flag based on dictionary size and token count
 
-1. هر فایل **Word، Excel، متنی و Markdown** که به‌صورت native خوانده شود، واژه‌های فارسی‌اش خودکار در یک فرهنگ‌لغت (SQLite) شمرده می‌شود. این کار کنار نوشتن خروجی عادی در `output/` انجام می‌شود و دستور جداگانه‌ای نمی‌خواهد.
-2. هر سند تکمیل‌شدهٔ دیگر (PDF اسکن‌شده، عکس، خروجی AI، PDF native) با آن فرهنگ‌لغت مقایسه می‌شود و یک **درصد واقعی** می‌گیرد: چند درصد از واژه‌های فارسی متن استخراج‌شده در فرهنگ‌لغت شناخته‌شده‌اند.
-3. درصد در ترمینال، در JSON هر سند (بلوک اختیاری `lexicon`) و در خط خلاصهٔ اجرا گزارش می‌شود.
+It does **not** auto-correct text and does **not** affect validation/acceptance decisions.
 
-**هیچ اصلاح خودکاری انجام نمی‌شود.** (این ایده بررسی و رد شد.) متن همان‌طور که استخراج شده ذخیره می‌شود و درصد فقط گزارش است؛ پذیرش یا رد سند را تعیین نمی‌کند.
+## How learning works (implemented)
 
-## نمونهٔ خروجی
+- Learning is triggered only for native extraction results (`result.is_native`) and only for formats listed in `lexicon.learn_from`.
+- Each file is learned once by content hash (SHA-256) (`already_learned` on repeats).
+- A token becomes "known" when its count reaches `min_count` (default `2`).
+- Matching is case-insensitive for the stored token and includes a conservative suffix/prefix matching path (`lexicon/matching.py`).
+- The built-in Persian word list (`normalize/wordlist_fa.py`) is also counted as known.
 
-```
-SUCCESS  scan.pdf  (ocr, 1.2s)
-  Lexicon coverage: 86.6% (13 of 15 words) | dictionary: 613 words
-  note: low reliability: the dictionary has 613 words (at least 2,000 are recommended...); only 15 words, too few for a stable percentage
-```
+## Configuration
 
-خط خلاصه: `Lexicon coverage: X% over N document(s) | dictionary: M words`.
-
-## طراحی
-
-| موضوع | تصمیم |
-|---|---|
-| ذخیره‌سازی | SQLite، جدول `words(word, count, docs)` و `documents(doc_key, source, tokens, learned_at)` |
-| جلوگیری از شمارش دوباره | کلید سند = SHA-256 فایل. پردازش دوبارهٔ همان فایل «already learned» می‌شود و کلمه‌ها دوباره نمی‌شمارند |
-| اتمی بودن | یادگیری هر سند در یک تراکنش است: یا همهٔ ردیف‌ها یا هیچ |
-| واژهٔ «شناخته‌شده» | حداقل `min_count` بار (پیش‌فرض ۲) در اسناد قابل‌اعتماد دیده شده باشد؛ غلط‌های املایی تک‌باره وارد نمی‌شوند |
-| دانهٔ اولیه | `wordlist_fa.WORDS` همیشه شناخته است تا پروژهٔ تازه با فرهنگ‌لغت خالی سنجیده نشود |
-| چه چیزی یاد داده می‌شود | فقط متن **native** فرمت‌های `learn_from` (پیش‌فرض docx، xlsx، txt، md). خروجی OCR و AI هرگز یاد داده نمی‌شود، وگرنه خطاهای OCR خودشان «درست» می‌شدند |
-| پسوند و پیشوند | تطبیق سبک: یک پسوند (`ها، های، تر، ترین، ام، ات، …`) و پیشوند اختیاری `می/نمی`، با ریشهٔ حداقل ۳ حرف؛ بخش‌های جدا با نیم‌فاصله هم پذیرفته می‌شوند |
-| معیار | واژه‌های فارسیِ شناخته‌شده ÷ همهٔ واژه‌های فارسی، روی متن نهایی. ارقام، لاتین و علائم واژه حساب نمی‌شوند |
-| ترتیب پردازش | وقتی فرهنگ‌لغت روشن است، فایل‌های قابل‌یادگیری اول پردازش می‌شوند (مرتب‌سازی پایدار) تا اسناد بعدی با فرهنگ‌لغت پربارتر سنجیده شوند. JSON اندازهٔ فرهنگ‌لغت را ثبت می‌کند |
-
-فرهنگ‌لغت فقط وقتی فعال است که فارسی در `extraction.languages` باشد.
-
-## `foreign_letter_ratio`
-
-علاوه بر پوشش، سهم حروف غیرفارسی (لاتین، CJK و …) از کل حروف گزارش می‌شود و از ۲٪ به بالا در ترمینال یادداشت می‌شود. دلیل: پوشش فقط واژه‌های فارسی را می‌شمارد، پس متنی که AI آن را با حروف چینی یا لاتین پر کرده از پوشش «نمی‌افتد».
-
-روی فایل‌های واقعی شما با فرهنگ‌لغتِ فقط-دانه:
-
-| خروجی | پوشش | حروف خارجی |
-|---|---|---|
-| AI (nemotron:free) | ۲۰٫۵٪ و ۳۹٫۰٪ | ۱۳ تا ۱۶٪ |
-| OCR (Tesseract) | ۳۶٫۰٪ و ۳۶٫۵٪ | ۰ تا ۱٫۵٪ |
-
-یعنی فعلاً نسبت حروف خارجی بهتر تفکیک می‌کند؛ پوشش بعد از بزرگ شدن فرهنگ‌لغت معنی پیدا می‌کند.
-
-## پیکربندی
+In `config/parsextract.toml`:
 
 ```toml
 [lexicon]
 enabled = true
 path = "lexicon/lexicon.sqlite"
-learn_from = ["docx", "xlsx", "txt", "md"]   # pdf و csv هم مجازند؛ تصویر مجاز نیست
+learn_from = ["docx", "xlsx", "txt", "md"]   # allowed: pdf, docx, xlsx, pptx, txt, md, csv
 min_count = 2
 min_words = 2000
 ```
 
-- خاموش‌کردن در یک اجرا: `parsextract process --no-lexicon`.
-- اعتبارسنجی پیکربندی: `min_count ≥ 1`، `min_words ≥ 0`، `learn_from` فقط از فرمت‌های مجاز، `path` غیرخالی.
-- `parsextract init` بخش `[lexicon]` و خط `lexicon/*` را در `.gitignore` می‌گذارد.
+CLI:
+- `--no-lexicon` disables lexicon learning/reporting for a run.
 
-## قالب JSON
+Validation/constraints (from `core/config.py`):
+- `min_count >= 1`
+- `min_words >= 0`
+- `learn_from` values must be in `pdf, docx, xlsx, pptx, txt, md, csv`
+- `path` must not be empty
 
-بلوک اختیاری `lexicon` در هر سند (نسخهٔ schema همان 1.1 ماند، چون افزودنی است):
+Notes:
+- Images are not a learn source.
+- Default learn sources are conservative (`docx,xlsx,txt,md`) to avoid learning OCR/AI noise. You may include `pdf`/`csv`/`pptx` explicitly if you trust those native texts.
 
-- `action`: یکی از `evaluated`، `learned`، `already_learned`
-- `evaluated`: `coverage` (۰ تا ۱ یا `null`)، `known_tokens`، `reliable`، `note`، `unknown_sample` (حداکثر ۱۰)، `pages` (فقط وقتی بیش از یک صفحه دارد)، `foreign_letter_ratio`
-- `learned`: `new_words`
+## Output (JSON)
 
-## حریم خصوصی
+When lexicon is active, document JSON may include a `lexicon` block:
 
-فایل `lexicon/lexicon.sqlite` از **متن اسناد خودتان** ساخته می‌شود و شامل واژه‌ها و تعداد آن‌هاست. در `.gitignore` قرار گرفته؛ آن را commit نکنید.
+- `action`: `learned`, `already_learned`, or `evaluated`
+- for `evaluated`: `coverage`, `known_tokens`, `tokens`, `dictionary_size`, `reliable`, `note`, `unknown_sample`, `pages` (if multi-page), `foreign_letter_ratio`
+- for `learned`: `dictionary_size`, `tokens`, `new_words`
 
-## رفتارهایی که عوض شد (برای ریویو)
+See `src/parsextract/output/schemas.py` (`lexicon_to_dict`) for the exact shape.
 
-- ترتیب پردازش فایل‌ها وقتی فرهنگ‌لغت روشن است تغییر می‌کند (قابل‌یادگیری‌ها اول).
-- اجرای اول روی پروژهٔ تازه یک فایل SQLite می‌سازد.
-- خطای فایل فرهنگ‌لغت (قفل، دسترسی) هیچ‌وقت سند را شکست نمی‌دهد: یک هشدار برای کل اجرا و ادامه بدون فرهنگ‌لغت.
+## Privacy
 
-## محدودیت‌ها و چیزهایی که تأیید نشد
+`lexicon/lexicon.sqlite` is built from your documents and may contain sensitive vocabulary/statistics. It is local project data; keep it out of git (the default `.gitignore` includes `lexicon/*`).
 
-- **این معیار اعتبار واژگانی است، نه دقت.** واژه‌ای که درست نوشته شده ولی در فرهنگ‌لغت نیست «ناشناخته» حساب می‌شود، و غلط املایی که اتفاقاً شبیه واژهٔ شناخته‌شده است «شناخته». افزودن پسوند به یک ریشهٔ شناخته‌شده هم پذیرفته می‌شود.
-- **شروع سرد.** تا وقتی فرهنگ‌لغت کوچک است (زیر `min_words`) درصد با برچسب «low reliability» می‌آید. زیر ۲۰ واژه هم همین برچسب می‌آید.
-- آستانه‌ها (`min_count=2`، `min_words=2000`، ۲۰ واژهٔ حداقل، ۲٪ برای حروف خارجی) روی داده‌های ساختگی و چند فایل نمونه انتخاب شدند، نه روی پیکرهٔ واقعی بزرگ. با فرهنگ‌لغت واقعی باید دوباره سنجیده شوند.
-- فرهنگ‌لغتِ ساخته‌شده از اسناد یک حوزه، برای اسناد حوزهٔ دیگر پوشش کم می‌دهد (واژگان حقوقی در برابر پزشکی).
-- اصلاح خودکار عمداً وجود ندارد.
-- هنوز انجام نشده: `parsextract doctor`، هشدار برای مدل‌های `:free`، ثبت نام مدل در JSON، `benchmarks/`، CI و LICENSE.
+## Limitations
 
-## تست
+- Coverage is **lexical validity**, not extraction accuracy.
+- Small dictionaries produce unreliable percentages (`reliable` can be false; see `min_words` / low-token notes).
+- Domain mismatch reduces coverage (e.g. legal lexicon vs medical documents).
+- Matching is heuristic and intentionally conservative; it can miss valid words and can accept some near matches.
+- OCR/AI garbage may lower coverage, but lexicon never rewrites content.
 
-```bash
-python -m pytest -q                      # 407 passed
-python -m pytest -q tests/unit/test_lexicon.py tests/unit/test_lexicon_pipeline.py   # 83 تست جدید
-```
+## Troubleshooting
 
-برای چند اشکال عمدی (ارقام به‌عنوان حرف و …) بررسی جهش (mutation) دستی انجام شد و تست‌ها آن را گرفتند.
+- If lexicon DB cannot be opened/written, processing continues and lexicon is disabled for that run with a warning.
+- Use `--no-lexicon` to isolate issues or skip lexicon work.

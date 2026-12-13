@@ -2,6 +2,13 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
+## [1.1.4] - 2026-12-13
+
+### Added
+- Added documentation URL notice to CLI command outputs and all help pages.
+- Added terminal color support with `NO_COLOR` and `FORCE_COLOR` handling.
+- Added the documentation URL to project metadata in `pyproject.toml`.
+
 ## [1.1.1] - 2026-12-12
 
 ### Changed

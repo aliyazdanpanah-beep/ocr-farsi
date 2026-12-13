@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ocr-farsi"
-version = "1.1.3"
+version = "1.1.4"
 description = "Open-source, configurable text extraction engine for Persian documents (RAG ingestion layer)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -50,6 +50,7 @@ Homepage = "https://github.com/aliyazdanpanah-beep/ocr-farsi"
 Repository = "https://github.com/aliyazdanpanah-beep/ocr-farsi"
 Issues = "https://github.com/aliyazdanpanah-beep/ocr-farsi/issues"
 Changelog = "https://github.com/aliyazdanpanah-beep/ocr-farsi/blob/main/CHANGELOG.md"
+Documentation = "https://ocr-farsi-docs.vercel.app/"
 
 [project.optional-dependencies]
 ocr = ["pytesseract>=0.3.10", "pillow>=10.0", "pypdfium2>=4.30"]

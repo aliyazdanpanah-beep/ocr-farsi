@@ -9,8 +9,12 @@
 Open-source, configurable text extraction for **Persian documents**, built as the first
 ingestion layer of RAG pipelines. Drop files in `data/`, get one structured JSON per file in `output/`.
 
-> Status: v1.1.0. Persian guide: [README.fa.md](README.fa.md).
+> Status: v1.1.4. Persian guide: [README.fa.md](README.fa.md).
 > Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## website
+[ocr-farsi-docs](https://ocr-farsi-docs.vercel.app/)
+---
 
 ## How it works
 

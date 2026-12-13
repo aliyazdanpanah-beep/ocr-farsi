@@ -50,6 +50,7 @@ Homepage = "https://github.com/aliyazdanpanah-beep/ocr-farsi"
 Repository = "https://github.com/aliyazdanpanah-beep/ocr-farsi"
 Issues = "https://github.com/aliyazdanpanah-beep/ocr-farsi/issues"
 Changelog = "https://github.com/aliyazdanpanah-beep/ocr-farsi/blob/main/CHANGELOG.md"
+Documentation = "https://ocr-farsi-docs.vercel.app/"
 
 [project.optional-dependencies]
 ocr = ["pytesseract>=0.3.10", "pillow>=10.0", "pypdfium2>=4.30"]

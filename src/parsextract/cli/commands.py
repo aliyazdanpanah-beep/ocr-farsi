@@ -11,7 +11,7 @@ from typing import Optional, Sequence
 from parsextract import __version__
 from parsextract.ai.doctor import run_doctor
 from parsextract.app import enable_bina, run_process, validate_ai_setup, validate_provider_names
-from parsextract.cli import ai_setup, output
+from parsextract.cli import ai_setup, docs_notice, output
 from parsextract.core.ai_endpoints import validate_ai_endpoints
 from parsextract.core.config import SPACING_MODES, load_config
 from parsextract.core.exceptions import ConfigError
@@ -96,8 +96,15 @@ _ENV_TEMPLATE = (
 )
 
 
+class DocsArgumentParser(argparse.ArgumentParser):
+    """Appends the docs link to every -h/--help page (sub-parsers inherit this class)."""
+
+    def format_help(self) -> str:
+        return super().format_help() + "\n" + docs_notice.notice(sys.stdout) + "\n"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = DocsArgumentParser(
         prog="parsextract",
         description="Extract text from Persian documents into structured JSON (RAG ingestion layer).",
     )
@@ -350,7 +357,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             pass
     args = build_parser().parse_args(argv)
     handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report, "doctor": cmd_doctor, "bina": cmd_bina, "ai": cmd_ai}
-    return handlers[args.command](args)
+    code = handlers[args.command](args)
+    docs_notice.print_notice()
+    return code
 
 
 if __name__ == "__main__":

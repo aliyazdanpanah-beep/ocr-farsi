@@ -202,9 +202,12 @@ class Orchestrator:
                 result.attempts.append(Attempt(stage.method, stage.provider, AttemptStatus.SUCCESS, None,
                                                _ms(t0), report.score, len(raw.pages), raw.api_calls))
                 validated = _Validated(stage, raw, merged, list(methods), expected)
-                if report.bad_pages and _has_later_ocr(chain, index):
+                if report.bad_pages and stage.kind == StageKind.NATIVE and _has_later_ocr(chain, index):
                     # Validation tolerates a share of empty pages, but a scanned page inside an
                     # otherwise textual PDF must still be OCR'd: retry just those pages locally.
+                    # This is only for the native text layer. An OCR engine that passed validation
+                    # is final: its remaining empty pages may simply be blank, and offering them to
+                    # a second engine would repeat the work for nothing.
                     kept, bad_pages = pages, report.bad_pages
                     continue
                 self._complete(result, state, validated)

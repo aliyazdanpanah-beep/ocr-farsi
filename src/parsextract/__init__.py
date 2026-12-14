@@ -1,3 +1,3 @@
 """ParsExtract: configurable text extraction engine for Persian documents."""
 
-__version__ = "1.1.4"
+__version__ = "1.2.4"

@@ -359,3 +359,122 @@ def test_without_ocr_a_mostly_textual_pdf_still_completes(project, config, info_
     result = orch.process_document(info_for(_mixed_pdf(project)))
     assert result.status == DocState.COMPLETED and result.methods_used == ["native_pdf"]
     assert statuses(result) == [("native_pdf", AttemptStatus.SUCCESS)]
+
+
+# ---------------------------------------------------------------------------------------
+# Two local OCR engines in a row (e.g. `process --bina`: Bina first, Tesseract behind it).
+# An OCR engine whose output passed validation is final; only a rejected or failed engine
+# hands over to the next one. Native extraction is different: its empty pages are still
+# offered to OCR even though the document passed.
+# ---------------------------------------------------------------------------------------
+def build_two_ocr(config: Config, first, second, ai=None, enable_ai=False):
+    config.ai.enabled = enable_ai
+    config.ocr.providers = ["bina", "tesseract"]
+    registry = Registry(
+        extractors=default_extractors(),
+        ocr_providers={"bina": first, "tesseract": second},
+        ai_providers={"fake-ai": ai} if ai else {},
+    )
+    reporter = RecordingReporter()
+    return Orchestrator(config, registry, QualityValidator(config.validation), reporter), reporter
+
+
+def ocr_attempts(result):
+    return [(a.provider, a.status) for a in result.attempts if a.method == "ocr"]
+
+
+def scanned(project, pages=5):
+    return make_scanned_pdf(project / "data" / "scan.pdf", pages=pages)
+
+
+class TestOcrChainStopsAfterAValidatedOcr:
+    def test_a_clean_first_ocr_means_the_second_never_runs(self, project, config, info_for):
+        bina, tesseract = FakeOCR(FA_LONG), FakeOCR(FA_LONG)
+        orch, _ = build_two_ocr(config, bina, tesseract)
+        result = orch.process_document(info_for(scanned(project, pages=3)))
+        assert result.status == DocState.COMPLETED and result.kind == StageKind.OCR
+        assert bina.calls == [[1, 2, 3]] and tesseract.calls == []
+        assert ocr_attempts(result) == [("bina", AttemptStatus.SUCCESS)]
+
+    def test_passing_with_a_few_blank_pages_is_still_final(self, project, config, info_for):
+        # 1 of 5 pages (20%) is empty: within max_empty_page_ratio, so the document passes, yet
+        # report.bad_pages is not empty. That must not send the pages to the second OCR engine.
+        assert config.validation.max_empty_page_ratio == 0.3
+        bina, tesseract = FakeOCR({n: FA_LONG for n in (1, 2, 4, 5)}), FakeOCR(FA_LONG)
+        orch, _ = build_two_ocr(config, bina, tesseract)
+        result = orch.process_document(info_for(scanned(project)))
+        assert result.status == DocState.COMPLETED and result.method == "ocr"
+        assert bina.calls == [[1, 2, 3, 4, 5]] and tesseract.calls == []
+        assert ocr_attempts(result) == [("bina", AttemptStatus.SUCCESS)]
+        assert len(result.pages) == 5 and result.pages[2].text.strip() == ""
+
+    def test_a_rejected_first_ocr_hands_over_to_the_next(self, project, config, info_for):
+        bina, tesseract = FakeOCR(""), FakeOCR(FA_LONG)
+        orch, _ = build_two_ocr(config, bina, tesseract)
+        result = orch.process_document(info_for(scanned(project, pages=3)))
+        assert result.status == DocState.COMPLETED
+        assert tesseract.calls == [[1, 2, 3]]
+        assert ocr_attempts(result) == [("bina", AttemptStatus.REJECTED), ("tesseract", AttemptStatus.SUCCESS)]
+
+    @pytest.mark.parametrize(
+        ("first", "expected"),
+        [
+            (lambda: FakeOCR(error=raising("ocr_failed", "bina crashed")), AttemptStatus.ERROR),
+            (lambda: FakeOCR(error=RuntimeError("boom")), AttemptStatus.ERROR),
+            (lambda: FakeOCR(available=False), AttemptStatus.SKIPPED),
+        ],
+    )
+    def test_a_failing_or_unavailable_first_ocr_does_not_stop_the_chain(self, project, config, info_for, first, expected):
+        tesseract = FakeOCR(FA_LONG)
+        orch, _ = build_two_ocr(config, first(), tesseract)
+        result = orch.process_document(info_for(scanned(project, pages=3)))
+        assert result.status == DocState.COMPLETED
+        assert tesseract.calls == [[1, 2, 3]]
+        assert ocr_attempts(result) == [("bina", expected), ("tesseract", AttemptStatus.SUCCESS)]
+
+    def test_partial_pages_are_still_merged_across_the_two_engines(self, project, config, info_for):
+        # Bina reads pages 1-3 but nothing on 4-5 (40% empty: rejected, but its good pages are kept);
+        # Tesseract is asked for the missing pages only and the result is merged.
+        bina = FakeOCR({1: FA_LONG, 2: FA_LONG, 3: FA_LONG})
+        tesseract = FakeOCR({4: FA_LONG, 5: FA_LONG})
+        orch, _ = build_two_ocr(config, bina, tesseract)
+        result = orch.process_document(info_for(scanned(project)))
+        assert result.status == DocState.COMPLETED
+        assert bina.calls == [[1, 2, 3, 4, 5]] and tesseract.calls == [[4, 5]]
+        assert [pg.page_number for pg in result.pages] == [1, 2, 3, 4, 5]
+        assert all(pg.text.strip() for pg in result.pages)
+        assert ocr_attempts(result) == [("bina", AttemptStatus.REJECTED), ("tesseract", AttemptStatus.SUCCESS)]
+
+    def test_ai_still_runs_when_every_ocr_engine_is_rejected(self, project, config, info_for):
+        ai = FakeAI(FA_LONG)
+        orch, _ = build_two_ocr(config, FakeOCR(""), FakeOCR(""), ai=ai, enable_ai=True)
+        result = orch.process_document(info_for(scanned(project, pages=2)))
+        assert result.status == DocState.COMPLETED and result.method == "ai" and ai.calls == 1
+        assert ocr_attempts(result) == [("bina", AttemptStatus.REJECTED), ("tesseract", AttemptStatus.REJECTED)]
+
+
+class TestNativeEmptyPagesStillReachOcr:
+    def test_empty_native_page_goes_to_the_first_ocr_only(self, project, config, info_for):
+        bina, tesseract = FakeOCR({3: "متن بازشناسی‌شده با OCR برای صفحه سوم سند"}), FakeOCR(FA_LONG)
+        orch, _ = build_two_ocr(config, bina, tesseract)
+        result = orch.process_document(info_for(_mixed_pdf(project)))
+        assert result.status == DocState.COMPLETED
+        assert bina.calls == [[3]] and tesseract.calls == []
+        assert [pg.method for pg in result.pages] == ["native_pdf", "native_pdf", "ocr", "native_pdf", "native_pdf"]
+        assert ocr_attempts(result) == [("bina", AttemptStatus.SUCCESS)]
+
+    def test_a_genuinely_blank_page_is_offered_to_ocr_once_not_twice(self, project, config, info_for):
+        bina, tesseract = FakeOCR(""), FakeOCR("")
+        orch, _ = build_two_ocr(config, bina, tesseract)
+        result = orch.process_document(info_for(_mixed_pdf(project)))
+        assert result.status == DocState.COMPLETED and len(result.pages) == 5
+        assert bina.calls == [[3]] and tesseract.calls == []
+
+    def test_a_failing_first_ocr_lets_the_next_one_try_the_empty_native_page(self, project, config, info_for):
+        bina = FakeOCR(error=raising("ocr_failed", "bina crashed"))
+        tesseract = FakeOCR({3: "متن بازشناسی‌شده با OCR برای صفحه سوم سند"})
+        orch, _ = build_two_ocr(config, bina, tesseract)
+        result = orch.process_document(info_for(_mixed_pdf(project)))
+        assert result.status == DocState.COMPLETED and tesseract.calls == [[3]]
+        assert result.pages[2].method == "ocr" and result.pages[2].text.strip()
+        assert ocr_attempts(result) == [("bina", AttemptStatus.ERROR), ("tesseract", AttemptStatus.SUCCESS)]

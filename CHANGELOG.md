@@ -2,6 +2,15 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
+## [1.2.4]
+
+### Fixed
+- An OCR engine whose output passed validation is now final. Previously, when it left a few empty pages (allowed by `validation.max_empty_page_ratio`) and another OCR engine was configured behind it, that second engine ran anyway on those pages; for example `parsextract process --bina` ran Tesseract after Bina had already passed validation. Empty pages of the *native* text layer are still offered to OCR, and a rejected, failed or unavailable engine still hands over to the next one.
+- fixed cli commands web page just into -help commands
+
+### Tests
+- Added regression tests for a chain of two OCR engines: clean pass, pass with empty pages, rejection, error, unavailable engine, partial-page merge and AI fallback, and for native empty pages reaching OCR exactly once.
+
 ## [1.1.4] - 2026-12-13
 
 ### Added

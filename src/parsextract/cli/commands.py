@@ -357,9 +357,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             pass
     args = build_parser().parse_args(argv)
     handlers = {"init": cmd_init, "process": cmd_process, "report": cmd_report, "doctor": cmd_doctor, "bina": cmd_bina, "ai": cmd_ai}
-    code = handlers[args.command](args)
-    docs_notice.print_notice()
-    return code
+    return handlers[args.command](args)
 
 
 if __name__ == "__main__":

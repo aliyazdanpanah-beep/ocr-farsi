@@ -1,4 +1,4 @@
-"""The "more information" notice shown under CLI output and on every -h/--help page."""
+"""The "more information" notice shown on every -h/--help page."""
 
 from __future__ import annotations
 

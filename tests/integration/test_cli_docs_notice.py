@@ -16,10 +16,10 @@ def test_every_help_page_shows_docs_link(cmd, capsys, monkeypatch):
     assert DOCS_URL in out and "\033[" not in out  # captured stdout is not a terminal: plain text
 
 
-def test_command_output_ends_with_docs_link(tmp_path, monkeypatch, capsys):
+def test_command_output_has_no_docs_link(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     assert main(["init"]) == 0
-    assert DOCS_URL in capsys.readouterr().err
+    assert DOCS_URL not in capsys.readouterr().err
 
 
 def test_notice_is_blue_when_colour_is_forced(monkeypatch, capsys):

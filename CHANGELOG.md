@@ -2,6 +2,14 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
+## [1.2.5]
+
+### Fixed
+- XLSX extraction no longer loses characters at the end of a row. The row text was built with `" | ".join(row).rstrip(" |")`, which also stripped spaces and pipes that belong to the last cell: `"A|"` became `"A"` and a cell made only of `||` disappeared from `text` / `text_raw`, while `meta.table.grid` still had it. Only whole empty cells at the end of a row are dropped now (reported in discussion #10).
+
+### Tests
+- Added regression tests with the reported workbook, a check that every non-empty cell of the table appears in the row text, and a full pipeline run that reads `text_raw` from the output file.
+
 ## [1.2.4]
 
 ### Fixed

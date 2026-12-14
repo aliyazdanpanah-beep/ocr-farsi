@@ -26,6 +26,19 @@ def _cell(value: object) -> str:
     return normalize_persian(_raw_cell(value))
 
 
+def _row_text(cells: list[str]) -> str:
+    """One row as ``cell | cell``, leaving out the empty cells at its end.
+
+    Only whole cells are dropped. Stripping characters from the joined line instead (for example
+    ``.rstrip(" |")``) also removes spaces and pipes that belong to the last real cell: ``"A|"``
+    would become ``"A"`` and a cell made of ``"||"`` would disappear from the text.
+    """
+    end = len(cells)
+    while end and not cells[end - 1].strip():
+        end -= 1
+    return " | ".join(cells[:end])
+
+
 class XlsxExtractor(BaseExtractor):
     name = "xlsx"
     provider = "openpyxl"
@@ -53,7 +66,7 @@ class XlsxExtractor(BaseExtractor):
                 norm_rows = [[_cell(v) for v in row] for row in raw_rows]
                 col_count = max((len(r) for r in raw_rows), default=0)
                 header = norm_rows[0] if norm_rows else []
-                text = "\n".join(" | ".join(r).rstrip(" |") for r in raw_rows)
+                text = "\n".join(_row_text(r) for r in raw_rows)
                 meta = {
                     "sheet": sheet.title,
                     "rows": len(raw_rows),

@@ -31,7 +31,7 @@ class TesseractProvider:
         try:
             import pytesseract
         except ImportError:
-            self._reason = "pytesseract is not installed (pip install parsextract[ocr])"
+            self._reason = "pytesseract is not installed (pip install ocr-farsi[ocr])"
             return
         try:
             installed = set(pytesseract.get_languages(config=""))

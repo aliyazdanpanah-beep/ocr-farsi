@@ -9,11 +9,18 @@
 Open-source, configurable text extraction for **Persian documents**, built as the first
 ingestion layer of RAG pipelines. Drop files in `data/`, get one structured JSON per file in `output/`.
 
-> Status: v1.1.4. Persian guide: [README.fa.md](README.fa.md).
-> Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> Status: v1.2.5. Persian guide: [README.fa.md](README.fa.md).
+> Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Changelog: [CHANGELOG.md](CHANGELOG.md).
 
-## website
+## Website
 [ocr-farsi-docs](https://ocr-farsi-docs.vercel.app/)
+
+## What's new
+
+- **v1.2.5:** XLSX row extraction preserves trailing pipe characters and meaningful cell content; only truly empty trailing cells are removed.
+- **v1.2.4:** an OCR engine that has already passed validation is treated as final; another OCR engine is not unnecessarily run over its remaining blank pages.
+
+Full history: [CHANGELOG.md](CHANGELOG.md).
 ---
 
 ## How it works
@@ -33,6 +40,8 @@ Supported now: PDF (text and scanned), DOCX, XLSX, PPTX, TXT, MD, CSV, and image
   only of pictures have no text (OCR for presentations is not supported). Legacy `.ppt` is not supported.
 
 ## Installation
+
+Requires **Python 3.11+**. Install the PyPI package as `ocr-farsi` (the CLI command remains `parsextract`).
 
 Base install (native extraction for PDF/DOCX/XLSX/PPTX/TXT/MD/CSV):
 
@@ -81,6 +90,7 @@ Persian spacing normalisation is controlled by `[normalize] spacing` in the conf
 `--spacing off|rules|segment` on the command line. `rules` (default) fixes half-spaces and
 punctuation spacing; `segment` additionally splits glued words with a built-in word list; `off`
 keeps the previous behaviour. Every page preserves its pre-normalisation text in `text_raw`.
+Details: [docs/persian-spacing.md](docs/persian-spacing.md).
 
 ## Privacy
 

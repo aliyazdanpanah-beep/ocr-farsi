@@ -103,7 +103,7 @@ class TestModelFiles:
         make_model_dir(tmp_path / "m")
         monkeypatch.setattr(bina_model, "missing_python_packages", lambda: ["onnxruntime", "rapidfuzz"])
         ready, reason = bina_model.describe_status(tmp_path / "m")
-        assert not ready and "onnxruntime" in reason and "parsextract[bina]" in reason
+        assert not ready and "onnxruntime" in reason and "ocr-farsi[bina]" in reason
 
     def test_status_ready(self, tmp_path, deps_ok):
         make_model_dir(tmp_path / "m")
@@ -142,7 +142,7 @@ class TestModelFiles:
         monkeypatch.setitem(sys.modules, "huggingface_hub", None)  # makes the import fail
         with pytest.raises(ConfigError) as exc:
             bina_model.download_model(tmp_path / "m")
-        assert "parsextract[bina]" in str(exc.value)
+        assert "ocr-farsi[bina]" in str(exc.value)
 
 
 # -- availability ------------------------------------------------------------------------

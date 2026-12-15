@@ -58,7 +58,7 @@ def _load_images(info: FileInfo, ctx: ExtractionContext) -> Iterator[PageImage]:
     try:
         from PIL import Image
     except ImportError as exc:
-        raise ExtractionError("missing_dependency", "Pillow is required (pip install parsextract[ocr])") from exc
+        raise ExtractionError("missing_dependency", "Pillow is required (pip install ocr-farsi[ocr])") from exc
     multi_page = info.format in _MULTI_PAGE_FORMATS
     try:
         with Image.open(info.path) as img:
@@ -82,7 +82,7 @@ def _render_pdf(info: FileInfo, ctx: ExtractionContext, dpi: int) -> Iterator[Pa
         import pypdfium2 as pdfium
     except ImportError as exc:
         raise ExtractionError(
-            "missing_dependency", "pypdfium2 is required to render PDF pages (pip install parsextract[ocr])"
+            "missing_dependency", "pypdfium2 is required to render PDF pages (pip install ocr-farsi[ocr])"
         ) from exc
     try:
         pdf = pdfium.PdfDocument(str(info.path))

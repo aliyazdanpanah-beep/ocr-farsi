@@ -2,6 +2,13 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
+## [1.2.6]
+
+### Fixed
+- grow up the wordlist of persian for text-sanity check
+- updare all documents into last relese version number
+- Fixed pypi commands for installation 
+
 ## [1.2.5]
 
 ### Fixed

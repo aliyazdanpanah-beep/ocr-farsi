@@ -1,6 +1,6 @@
 # ParsExtract Architecture
 
-Version: 1.1 (documentation aligned with the v1.1.0 codebase)
+Version: aligned with package release 1.2.5 (JSON output schema remains 1.1).
 
 This document describes the **current implemented** architecture of ParsExtract. It is not a redesign proposal.
 
@@ -90,7 +90,7 @@ Commands:
 - `parsextract ai setup` — interactive wizard to append the next `AI_<n>_*` endpoint to `.env`
 - `parsextract report [--config ...] [--logs-dir ...]`
 
-`parsextract scan` is **not** a command in v1.1.0.
+There is no `parsextract scan` command in the current CLI.
 
 ---
 
@@ -155,11 +155,11 @@ The pipeline depends on these abstractions; provider-specific details are behind
 - Provider: `ocr/providers/tesseract.py`
 - Registered as `tesseract` in OCR registry
 - Default OCR provider (`ocr.providers = ["tesseract"]`)
-- Requires system Tesseract binary + language data (`fas` for Persian). Python extra is `parsextract[ocr]`.
+- Requires system Tesseract binary + language data (`fas` for Persian). Python extra is `ocr-farsi[ocr]`.
 
 ### 6.2 Bina (optional)
 - Provider: `ocr/providers/bina.py`, model management in `ocr/bina_model.py`
-- Optional extra: `parsextract[bina]`
+- Optional extra: `ocr-farsi[bina]`
 - Model files are downloaded separately (`parsextract bina download --accept-license`) and checked with `parsextract bina check`
 - Model is third-party and licensed **CC BY-NC 4.0 (non-commercial use only)**
 - `--bina` (or config `ocr.providers` including `bina`) puts Bina first; Tesseract remains fallback

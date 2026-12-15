@@ -260,7 +260,7 @@ def _test_connection(base_dir: Path, base_env: dict[str, str], name: str) -> boo
     try:
         image = make_probe_image()
     except ImportError:
-        output.error("Pillow is required for this check: pip install 'parsextract[ai]'. The configuration was saved.")
+        output.error("Pillow is required for this check: pip install 'ocr-farsi[ai]'. The configuration was saved.")
         return False
     try:
         check = check_endpoint(provider, image, config.extraction.timeout_seconds)

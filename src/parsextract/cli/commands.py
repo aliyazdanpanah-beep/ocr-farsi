@@ -276,7 +276,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     try:
         checks = run_doctor(config)
     except ImportError:
-        output.error("Pillow is required for this check: pip install 'parsextract[ai]'")
+        output.error("Pillow is required for this check: pip install 'ocr-farsi[ai]'")
         return EXIT_USAGE
     tags = {"ok": "[OK]  ", "warn": "[WARN]", "fail": "[FAIL]"}
     for c in checks:

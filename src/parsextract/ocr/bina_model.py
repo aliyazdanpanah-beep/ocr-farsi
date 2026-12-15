@@ -57,7 +57,7 @@ def download_model(model_dir: Path, revision: str = BINA_REVISION) -> Path:
     try:
         from huggingface_hub import snapshot_download
     except ImportError as exc:
-        raise ConfigError("huggingface_hub is required to download the model: pip install 'parsextract[bina]'") from exc
+        raise ConfigError("huggingface_hub is required to download the model: pip install 'ocr-farsi[bina]'") from exc
     model_dir.mkdir(parents=True, exist_ok=True)
     try:
         snapshot_download(
@@ -81,5 +81,5 @@ def describe_status(model_dir: Path, reader: str = "reader.onnx") -> tuple[bool,
         return False, f"Bina model files not found in {model_dir} (missing: {', '.join(absent)}); run `parsextract bina download --accept-license`"
     packages = missing_python_packages()
     if packages:
-        return False, "missing Python packages: " + ", ".join(packages) + " (pip install 'parsextract[bina]')"
+        return False, "missing Python packages: " + ", ".join(packages) + " (pip install 'ocr-farsi[bina]')"
     return True, None

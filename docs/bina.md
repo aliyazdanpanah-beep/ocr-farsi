@@ -11,7 +11,7 @@ Tesseract stays the default engine and the fallback.
 ## Install and setup
 
 ```bash
-pip install "parsextract[bina]"               # onnxruntime, opencv, rapidfuzz, huggingface_hub, ...
+pip install "ocr-farsi[bina]"               # onnxruntime, opencv, rapidfuzz, huggingface_hub, ...
 parsextract bina download --accept-license    # fetches the pinned model files into models/bina/ (~80 MB)
 parsextract bina check                        # [OK] when everything is in place
 ```

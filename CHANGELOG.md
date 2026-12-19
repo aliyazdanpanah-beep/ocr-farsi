@@ -2,6 +2,14 @@
 
 All notable changes to ParsExtract will be documented in this file.
 
+## [1.3.6]
+
+### Added
+- `parsextract process` now also writes a Markdown file next to every JSON file (`report.json` + `report.md`, same folder and naming rules, whichever method extracted the text). It is built from the same data as the JSON and laid out for RAG: YAML front matter, a `# file name` title and `## Page N` / `## Slide N` / `## Sheet: name` sections. Spreadsheets become Markdown tables, text that Markdown would read as structure is escaped, pages without text are left out and listed in `empty_pages`. No new command or option. A document that failed gets no `.md`, and a stale one from an earlier run is removed; a Markdown write error fails that document like a JSON write error does.
+
+### Tests
+- Added tests for the Markdown layout, escaping, naming, failure handling and a full run over every input format.
+
 ## [1.2.6]
 
 ### Fixed

@@ -7,7 +7,7 @@
 # ParsExtract
 
 Open-source, configurable text extraction for **Persian documents**, built as the first
-ingestion layer of RAG pipelines. Drop files in `data/`, get one structured JSON per file in `output/`.
+ingestion layer of RAG pipelines. Drop files in `data/`, get one structured JSON and one Markdown file per file in `output/`.
 
 > Status: v1.2.5. Persian guide: [README.fa.md](README.fa.md).
 > Design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Changelog: [CHANGELOG.md](CHANGELOG.md).
@@ -151,6 +151,15 @@ validator, the run falls back to Tesseract. Details and licence terms: [docs/bin
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §12. `confidence` is `null` unless the engine reports one;
 `text_raw` keeps the page text before spacing normalisation; `internal_quality_score` is a
 heuristic, **not** accuracy.
+
+### Markdown for RAG
+
+`parsextract process` also writes `report.md` next to every `report.json` (same name and folder, whichever method
+extracted the text; no extra command or flag). It is rendered from the same data as the JSON and is meant to be
+loaded and chunked directly: YAML front matter (source, format, SHA-256, language, extraction method, page count),
+one `# file name` title, then `## Page N` / `## Slide N` / `## Sheet: name` sections, so chunks can be cut at
+headings and cited by page. Spreadsheets become Markdown tables. Pages without text are left out and listed in
+`empty_pages`. A document that failed gets no `.md` (an old one is removed). Details: [docs/markdown-output.md](docs/markdown-output.md).
 
 ## Lexicon coverage
 

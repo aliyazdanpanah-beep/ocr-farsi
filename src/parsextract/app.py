@@ -15,6 +15,7 @@ from parsextract.extractors import default_extractors
 from parsextract.lexicon import LexiconService
 from parsextract.ocr.providers import OCR_REGISTRY, bina_first, build_ocr_providers
 from parsextract.output.json_writer import JsonWriter
+from parsextract.output.markdown_writer import MarkdownWriter
 from parsextract.pipeline.orchestrator import Orchestrator
 from parsextract.pipeline.strategy import Registry
 from parsextract.reporting.logger import Reporter
@@ -62,7 +63,7 @@ def run_process(
     reporter: Optional[Reporter] = None,
     registry: Optional[Registry] = None,
 ) -> tuple[RunSummary, list[DocumentResult]]:
-    """Scan the data directory, process every supported file, write JSON, return the summary."""
+    """Scan the data directory, process every supported file, write JSON and Markdown, return the summary."""
     reporter = reporter or Reporter()
     registry = registry or default_registry(config)
     started = time.monotonic()
@@ -85,6 +86,7 @@ def run_process(
         config, registry, QualityValidator(config.validation, config.extraction.languages), reporter, lexicon
     )
     writer = JsonWriter(config.output_path, processable)
+    markdown = MarkdownWriter(config.output_path, processable)
 
     results: list[DocumentResult] = [orchestrator.unsupported_result(i) for i in unsupported]
     for number, info in enumerate(processable, start=1):
@@ -95,6 +97,13 @@ def run_process(
             result.status = DocState.FAILED
             result.errors.append({"code": "output_write_failed", "message": f"{type(exc).__name__}: {exc}"})
             reporter.error(f"Could not write output for {info.relative_path}: {exc}", event="output_write_failed")
+        else:
+            try:
+                markdown.write(result)
+            except Exception as exc:  # noqa: BLE001
+                result.status = DocState.FAILED
+                result.errors.append({"code": "markdown_write_failed", "message": f"{type(exc).__name__}: {exc}"})
+                reporter.error(f"Could not write Markdown for {info.relative_path}: {exc}", event="markdown_write_failed")
         results.append(result)
 
     summary = build_summary(results, time.monotonic() - started)

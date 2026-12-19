@@ -110,6 +110,7 @@ def test_name_collision_in_same_folder(project, config):
     make_docx(project / "data" / "report.docx", [FA_LONG])
     run_process(config, registry=registry(config))
     assert sorted(p.name for p in config.output_path.glob("*.json")) == ["report.docx.json", "report.txt.json"]
+    assert sorted(p.name for p in config.output_path.glob("*.md")) == ["report.docx.md", "report.txt.md"]
 
 
 def test_rerun_overwrites_outputs_cleanly(project, config):
@@ -118,7 +119,8 @@ def test_rerun_overwrites_outputs_cleanly(project, config):
     (project / "data" / "a.txt").write_text(FA_LONG + " اضافه", encoding="utf-8")
     run_process(config, registry=registry(config))
     assert "اضافه" in read(config, "a.json")["content"]["pages"][0]["text"]
-    assert [p.name for p in config.output_path.iterdir()] == ["a.json"]
+    assert "اضافه" in (config.output_path / "a.md").read_text(encoding="utf-8")
+    assert sorted(p.name for p in config.output_path.iterdir()) == ["a.json", "a.md"]
 
 
 def test_ai_is_never_called_unless_enabled(project, config):

@@ -1,4 +1,4 @@
-"""Atomic JSON output with collision-safe file naming."""
+"""Atomic output files (JSON, and the Markdown copy) with collision-safe file naming."""
 
 from __future__ import annotations
 
@@ -14,11 +14,12 @@ from parsextract.core.security import ensure_within
 from parsextract.output.schemas import to_json_dict, validate_output_dict
 
 
-def plan_output_names(infos: Iterable[FileInfo]) -> dict[str, str]:
+def plan_output_names(infos: Iterable[FileInfo], suffix: str = ".json") -> dict[str, str]:
     """Map relative input path -> relative output path (POSIX).
 
     `dir/report.pdf` -> `dir/report.json`. If two inputs would collide
     (`report.pdf` and `report.docx`), the extension is kept: `report.pdf.json`.
+    The same plan with suffix ".md" names the Markdown copy next to each JSON file.
     """
     infos = list(infos)
     stems = Counter(
@@ -29,9 +30,26 @@ def plan_output_names(infos: Iterable[FileInfo]) -> dict[str, str]:
     for info in infos:
         rel = PurePosixPath(info.relative_path)
         key = (rel.parent.as_posix(), rel.stem.lower())
-        name = f"{rel.name}.json" if stems[key] > 1 else f"{rel.stem}.json"
+        name = f"{rel.name}{suffix}" if stems[key] > 1 else f"{rel.stem}{suffix}"
         plan[info.relative_path] = (rel.parent / name).as_posix()
     return plan
+
+
+def atomic_write_text(target: Path, text: str) -> None:
+    """Write `text` to `target` through a temporary file in the same folder, so a reader never sees half a file."""
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, target)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
 
 
 class JsonWriter:
@@ -53,18 +71,5 @@ class JsonWriter:
         ensure_within(self.output_dir, target)
         target.parent.mkdir(parents=True, exist_ok=True)
 
-        fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(data, fh, ensure_ascii=False, indent=2)
-                fh.write("\n")
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp_name, target)
-        except BaseException:
-            try:
-                os.unlink(tmp_name)
-            except OSError:
-                pass
-            raise
+        atomic_write_text(target, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
         return target
